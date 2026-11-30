@@ -43,6 +43,10 @@
 [Bb]uild-*/
 cmake-build-*/
 
+# Binary output
+bin/
+_out/
+
 # CMake generated files
 CMakeFiles/
 CMakeCache.txt
