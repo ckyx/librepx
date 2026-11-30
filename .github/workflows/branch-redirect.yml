@@ -1,0 +1,21 @@
+name: Auto redirect branch from main to dev
+on:
+  pull_request:
+    types: [opened]
+
+jobs:
+  redirect-pr:
+    runs-on: ubuntu-latest
+    # Only main
+    if: github.base_ref == 'main'
+    steps:
+      - name: Change base branch to dev
+        uses: octokit/request-action@v2.x
+        with:
+          route: PATCH /repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          base: dev
+          body: >
+            ⚠️ 本仓库不接受PR到main分支, 请PR到dev分支。
+            ⚠️ This repo doesn't accept PRs to the main branch, please PR to the dev branch.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

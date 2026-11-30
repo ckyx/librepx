@@ -43,6 +43,9 @@
 [Bb]uild-*/
 cmake-build-*/
 
+# Bin directories
+[Bb]in/
+
 # CMake generated files
 CMakeFiles/
 CMakeCache.txt
@@ -66,3 +69,5 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+
