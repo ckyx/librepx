@@ -55,6 +55,7 @@ _out/
 *.bmp
 
 *.txt
+!CMakeLists.txt
 *.log
 
 # CMake generated files
