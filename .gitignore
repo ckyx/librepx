@@ -43,8 +43,19 @@
 [Bb]uild-*/
 cmake-build-*/
 
-# Bin directories
-[Bb]in/
+# Binary output
+bin/
+_out/
+out/
+
+# Image
+*.png
+*.jpg
+*.jpeg
+*.bmp
+
+*.txt
+*.log
 
 # CMake generated files
 CMakeFiles/
@@ -69,5 +80,3 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
-
-
