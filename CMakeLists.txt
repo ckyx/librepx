@@ -72,8 +72,8 @@ if(LIBREPX_BUILD_TESTS)
     enable_testing()
     add_subdirectory(Tests)
 endif()
-if(LIBREPX_BUILD_TOOLS) 
-    add_subdirectory(Tools)
+if(LIBREPX_BUILD_TOOLS)
+    add_subdirectory(src/BpxTools)
 endif()
 
 # 安装 / 导出 / 打包

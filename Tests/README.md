@@ -3,8 +3,8 @@
 本文件是 librepx 单元测试的说明：覆盖范围、运行方式、用例矩阵、断言约定、通过准则、
 已知缺口与维护流程。**改动被测代码后，请先读第 10 节再动手。**
 
-当前基线：**48 个测试源文件、450 条 CTest 记录（449 个 gtest 用例 + 1 条端到端示例），
-`build-refactor` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
+当前基线：**47 个测试源文件、449 条 gtest 用例，`build` 的 Debug 配置 100% 通过；
+其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 ---
 
@@ -30,45 +30,38 @@
 
 ## 2. 目录与文件
 
-测试目标由 `Tests/CMakeLists.txt` 以 `CONFIGURE_DEPENDS` 的 GLOB 自动登记：
+测试目标由 `Tests/CMakeLists.txt` 以 `CONFIGURE_DEPENDS` 的 GLOB_RECURSE 自动登记。
+目录按 `src/` 的模块结构镜像排布，文件名即测试目标名：
 
 ```
 Tests/
 ├── CMakeLists.txt
-├── test_BpxAdvancedSurfaces.cpp     # 25 条：Bézier/NURBS/圆柱/球/圆环/旋转面 + Project
-├── test_BpxCoEdge.cpp               # 12 条 + 5 条 static_assert
-├── test_BpxCurve3d.cpp              #  4 条 + 2 条 static_assert
-├── test_BpxEdge.cpp                 # 13 条 + 4 条 static_assert
-├── test_BpxHandle.cpp               #  9 条：拥有/借用/计数/移动/转换
-├── test_BpxIncrementalMesh.cpp      #  8 条：平面三角化
-├── test_BpxLine3d.cpp               # 12 条
-├── test_BpxMakeCompound.cpp              # 4 条：复合体跨图装配、空列表、空子形状、结果保活
-├── test_BpxMakeExtrusion.cpp             # 拉伸链（用 TestShapes.h 装配截面与结果壳）
-├── test_BpxMesh.cpp                 #  8 条 + 3 条 static_assert
-├── test_BpxPlaneSurface.cpp         # 19 条 + 7 条 static_assert
-├── test_BpxPoint3d.cpp              # 17 条
-├── test_BpxResult.cpp               #  2 条
-├── test_BpxShape.cpp                # 10 条：IsSame/IsEqual 与方向语义
-├── test_BpxSolid.cpp                # 13 条 + 9 条 static_assert
-├── test_BpxSurfaceTessellation.cpp  #  9 条：平面最少三角形 / 曲面面积（解析、积分参考）/ 孔洞扣面积 / 只吃 LinearDeflection / 参数域口径
-├── test_BpxTopoIndex.cpp            # 13 条 + 5 条 static_assert
-├── test_BpxTopoStorage.cpp          # 17 条 + 4 条 static_assert
-├── test_BpxVector3d.cpp             # 19 条
-├── test_BpxVertex.cpp               # 11 条
-├── test_BpxViewer.cpp               #  4 条（后三条默认 SKIP；未启用 visual 时 1 条占位）
-├── test_BpxVShape.cpp               # 14 条
-├── test_BpxOrbitCamera.cpp         # 10 条：屏幕轴旋转 / 中键平移 / 光标锚定缩放 / 距离夹紧
-├── test_BpxWire.cpp                 # 16 条 + 5 条 static_assert
-├── test_Main.cpp                    # 端到端示例（Vertex→…→Solid 立方体 + 显示）
-└── README.md
+├── Support/Support.h                 # 公共装配夹具（各子目录统一 #include "Support.h"）
+├── Bpx/
+│   ├── Foundation/                   # test_BpxHandle / Result / Tolerance / TpId
+│   ├── Math/                         # 暂无用例（点/多边形 2D 工具）
+│   ├── Geometry/                     # AdvancedSurfaces / ConeSurface / Curve2d / Curve3d /
+│   │                                 # Line3d / PlaneSurface / Point3d / Vector3d
+│   ├── Topology/                     # CoEdge / Edge / Solid / Vertex / Wire
+│   ├── Shape/                        # Shape / TopoIndex / TopoStorage
+│   ├── Modeling/                     # MakeCompound / MakeExtrusion
+│   ├── Mesh/                         # IncrementalMesh(+Fallback) / Mesh* / NodeTable /
+│   │                                 # SurfaceTessellation
+│   └── Algorithms/                   # FFIntersect / Intersect* / ShapeCheck / SurfaceDerivative
+├── BpxIo/                            # BPX / STEP(+Complex / GridPlate) / STL
+├── BpxVisual/                        # OrbitCamera / Viewer / VShape
+└── Cad/                              # STEP / STL 样例（LIBREPX_TEST_DATA_DIR 指向此处）
 ```
 
-命名约定：**`Tests/test_<被测类型>.cpp`，文件名即测试目标名**。新增测试文件后直接
+`test_BpxEdge.cpp` 等文件位于对应模块目录下，例如
+`Tests/Bpx/Topology/test_BpxEdge.cpp`；`test_BpxViewer.cpp` 在 `Tests/BpxVisual/`。
+
+命名约定：**`Tests/<模块路径>/test_<被测类型>.cpp`，文件名即测试目标名**。新增测试文件后直接
 build 即自动登记，无需改 CMake 清单；只有需要 `bpx.visual` 的目标要在
 `Tests/CMakeLists.txt` 的可视化正则里登记（例如 `BpxSurfaceTessellation`）。
 
-`test_Main` 自带 `main()`，不接 gtest，按“跑完且退出码为 0”注册为一条 `smoke` 测试；
-默认只装配/三角化并打印规模，设置 `LIBREPX_RUN_WINDOW_TESTS=1` 才会打开查看器窗口。
+所有用例统一走 gtest：`gtest_main` 提供入口，`gtest_discover_tests` 逐条登记，
+不存在自带 `main()` 的示例程序，也没有单独的 smoke 标签。
 
 ---
 
@@ -93,20 +86,20 @@ gtest 始终以静态库构建，避免 Windows 上 ctest 还要配 PATH 找 `gt
 
 ## 4. 构建
 
-当前工作树使用 `build-refactor`，产物在 `out-refactor/<Config>`：
+当前工作树使用 `build`，产物在 `bin/<Config>`：
 
 ```powershell
 # 配置（静态库；动态库只改 LIBREPX_LINK_TYPE=SHARED）
-cmake -S . -B build-refactor -G "Visual Studio 18 2026" -A x64 -DLIBREPX_LINK_TYPE=STATIC
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DLIBREPX_LINK_TYPE=STATIC
 
 # 只构建核心库
-cmake --build build-refactor --config Debug --target bpx
+cmake --build build --config Debug --target bpx
 
 # 构建全部测试目标
-cmake --build build-refactor --config Debug
+cmake --build build --config Debug
 
 # 只构建某个测试
-cmake --build build-refactor --config Debug --target test_BpxMakeExtrusion
+cmake --build build --config Debug --target test_BpxMakeExtrusion
 ```
 
 其它生成器：
@@ -116,7 +109,7 @@ cmake -S . -B build-ninja -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-ninja
 ```
 
-产物统一落在 `LIBREPX_OUTPUT_DIR`（默认根目录 `bin`；本工作树为 `out-refactor`）
+产物统一落在 `LIBREPX_OUTPUT_DIR`（默认根目录 `bin`；本工作树为 `bin`）
 下按配置分层。测试 exe 与 `bpx.dll`、`bpx.io.dll` 同目录，动态库模式无需配置 PATH。
 Debug 与 Release 分开可避免同名 `.lib` 覆盖后触发 `LNK2038`。
 
@@ -126,19 +119,19 @@ Debug 与 Release 分开可避免同名 `.lib` 覆盖后触发 `LNK2038`。
 
 ```powershell
 # 全量（VS 多配置生成器必须带 -C）
-ctest --test-dir build-refactor -C Debug --output-on-failure
+ctest --test-dir build -C Debug --output-on-failure
 
 # 按被测类过滤
-ctest --test-dir build-refactor -C Debug -R "BpxEdge"
-ctest --test-dir build-refactor -C Debug -R "BpxSurface|AdvancedSurfaces"
+ctest --test-dir build -C Debug -R "BpxEdge"
+ctest --test-dir build -C Debug -R "BpxSurface|AdvancedSurfaces"
 
 # 只看失败 / 重跑上次失败 / 显示细节
-ctest --test-dir build-refactor -C Debug --rerun-failed --output-on-failure
-ctest --test-dir build-refactor -C Debug -V
+ctest --test-dir build -C Debug --rerun-failed --output-on-failure
+ctest --test-dir build -C Debug -V
 
-# 直接跑某个可执行（gtest 原生参数；产物在 out-refactor\Debug）
-.\out-refactor\Debug\test_BpxEdge.exe --gtest_filter=EdgeValidation.*
-.\out-refactor\Debug\test_BpxSurfaceTessellation.exe --gtest_list_tests
+# 直接跑某个可执行（gtest 原生参数；产物在 bin\Debug）
+.\bin\Debug\test_BpxEdge.exe --gtest_filter=EdgeValidation.*
+.\bin\Debug\test_BpxSurfaceTessellation.exe --gtest_list_tests
 ```
 
 注册方式为 `gtest_discover_tests(DISCOVERY_MODE PRE_TEST)`：每条 `TEST` 在 CTest 中
@@ -148,11 +141,11 @@ ctest --test-dir build-refactor -C Debug -V
 
 ```powershell
 $env:LIBREPX_RUN_WINDOW_TESTS = "1"
-ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
+ctest --test-dir build -C Debug -R ViewerWindow --output-on-failure
 ```
 
-`test_Main` 默认只装配/三角化并打印规模；设置 `LIBREPX_RUN_WINDOW_TESTS=1` 才会打开
-查看器窗口。CTest 把它注册为 smoke，不需要额外的 headless 变量。
+端到端上屏示例不在 `Tests/` 里，而是 `src/BpxTools/view_Tool.cpp`（`view_Tool` 可执行）：
+读取 STEP / BPX 后开窗显示，`--headless` 时只打印三角形数，由人工运行，不注册为 CTest。
 
 ---
 
@@ -184,13 +177,13 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 | `test_BpxSurfaceTessellation` | 显示网格与 `BpxIncrementalMesh` 逐三角形一致、圆柱半 patch/球面 patch 面积对账、孔洞扣面积、Bézier patch、平面回归、Project 往返、ParameterDomain |
 | `test_BpxViewer` | 选项默认值；隐藏上下文/线框/实心两帧（默认 SKIP） |
 | `test_BpxOrbitCamera` | 取景距离公式、背面拖动方向一致、标架正交、中键平移尺度、锚点缩放屏幕位置不变、距离夹紧 |
-| `test_Main` | Vertex→Edge→Wire→Face→Shell→Solid 自底向上立方体 + 显示 |
 
 关键补充：
 
-- **身份**：`BpxMakers.CrossGraphIdentityUsesGraphToken` 证明两个 Maker 各自图中的
-  Id 1 顶点不相等，而同一图内同一实体仍 `IsSame`。
-- **BREP 链**：`BpxMakers.Brep*` 覆盖顶点→边→线框→面→壳→体与跨图 Compound。
+- **建模器**：`test_BpxMakeExtrusion` 覆盖闭合/带孔截面拉伸、拒绝开口或非平面截面、BPX 往返；
+  `test_BpxMakeCompound` 覆盖跨图复合、空列表与结果保活。
+- **装配链**：顶点→边→线框→面→壳→体的现场装配由 `Tests/Support/Support.h` 夹具统一提供，
+  各用例复用同一套装配逻辑。
 - **曲面网格/裁剪**：`test_BpxSurfaceTessellation` 用 `BpxCylinderSurface`/`BpxSphereSurface`
   + 闭合线框建面，校验三角形数 > 0、位置有限、法向长度 1（1e-6）；半圆柱/球面/Bézier
   patch 的裁剪后三角形数明显少于整张 patch，孔洞内环会再减少格子，全参数域线框接近
@@ -223,14 +216,14 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 4. 静态库与动态库至少各跑一次全量用例（发布前）；
 5. 安装后的 `find_package` 消费验证可编译运行（发布前）。
 
-当前基线：**48 个测试源文件、450 条 CTest（449 gtest + 1 smoke），3 条窗口用例 SKIP。**
+当前基线：**47 个测试源文件、449 条 gtest 用例，3 条窗口用例 SKIP。**
 
 ---
 
 ## 9. 安装与消费验证
 
 ```powershell
-cmake --install build-refactor --config Debug --prefix D:/SDK/librepx
+cmake --install build --config Debug --prefix D:/SDK/librepx
 ```
 
 独立 consumer 工程：
@@ -253,7 +246,7 @@ target_link_libraries(consumer PRIVATE librepx::librepx)
 
 ### 新增一个类的测试
 
-1. 在 `Tests/` 新建 `test_<类名>.cpp`（含 `<gtest/gtest.h>` 与被测头文件）；
+1. 在 `Tests/<对应模块>/` 新建 `test_<类名>.cpp`（含 `<gtest/gtest.h>` 与被测头文件）；
 2. Suite 名 = 类名去 `Bpx` 前缀 + 语义后缀（如 `SurfaceTessellation`），用例名写清断言点；
 3. build 一次（`CONFIGURE_DEPENDS` 自动重扫并登记目标）；
 4. 若目标需要 `bpx_visual`，在 `Tests/CMakeLists.txt` 的可视化正则中登记；

@@ -22,7 +22,7 @@
 | --- | --- |
 | `BpxProfilePlaneAlgo.h/.cpp` | 从 Wire/Face 提取闭合环，拟合平面坐标系并校验共面性；供拉伸算法使用 |
 | `BpxShapeCheckAlgo.h/.cpp` | 只读拓扑校验：边使用次数、方向、线框闭合、塌缩边、顶点 link 环；输出结构化问题列表 |
-| `BpxExtrudeAlgo.h/.cpp` | 拉伸实现：位移换算、盖面/侧面构造、共享顶点与边、cap pcurve；供 `BpxExtruder` 调用 |
+| `BpxExtrudeAlgo.h/.cpp` | 拉伸实现：位移换算、盖面/侧面构造、共享顶点与边、cap pcurve；供 `BpxMakeExtrusion` 调用 |
 | `BpxIntersectSupportAlgo.h/.cpp` | 求交公用支撑：状态码、曲面粗包围盒（2% 外扩）、**显式参数域补片 `BpxSurfacePatch`**、点-曲面投影精化、直线-盒 slab 区间 |
 | `BpxSurfaceDerivativeAlgo.h/.cpp` | 曲面一/二阶偏导、单位法向与主曲率：平面/圆柱/球面/圆环/Bézier 闭式，其余尺度感知中心差分（`Analytic` 标记误差来源） |
 | `BpxIntersectResidualAlgo.h/.cpp` | 求交结果后验校验：双面垂距、两侧参数、法向夹角，`OnBoth()/Tangential()` 是唯一判据 |
@@ -104,6 +104,6 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(const BpxLine3d& line,
 ## 依赖规则
 
 - 可以读取 `Math`、`Geometry`、`Topology`、`Shape`，但不被这些层反向依赖。
-- `Modeling` 依赖本层，本层不反向依赖 `Modeling`；`BpxExtruder` 只负责构造转发。
+- `Modeling` 依赖本层，本层不反向依赖 `Modeling`；`BpxMakeExtrusion` 只负责构造转发。
 - 算法返回的所有权对象交由调用方持有，内部不保留长期状态。
 - 新增算法优先保持无状态函数或轻量结果结构，避免引入“全局管理器”。

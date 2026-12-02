@@ -67,9 +67,10 @@ endif()
 # ---------------------------------------------------------------------- 用例
 include(GoogleTest)
 
-# 命名约定：Tests/test_<被测类型>.cpp，文件名即 CTest 目标名。
-# CONFIGURE_DEPENDS 让新增用例文件在下次 build 时自动登记。
-file(GLOB LIBREPX_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
+# 命名约定：Tests/<模块路径>/test_<被测类型>.cpp，目录按 src 的模块结构镜像，
+# 文件名即 CTest 目标名。CONFIGURE_DEPENDS 让新增用例文件在下次 build 时自动登记。
+file(GLOB_RECURSE LIBREPX_TEST_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
 
 if(NOT LIBREPX_TEST_SOURCES)
     message(WARNING "librepx: Tests/ 下没有找到 test_*.cpp，未注册任何单元测试")
@@ -80,27 +81,23 @@ foreach(_source IN LISTS LIBREPX_TEST_SOURCES)
 
     add_executable(${_test} ${_source})
 
-    # 测试数据目录：用例通过 LIBREPX_TEST_DATA_DIR 定位 Tests/data 下的样例
-    target_compile_definitions(${_test} PRIVATE
-        LIBREPX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    # 用例分散在 Tests/<模块>/ 下，公共夹具在 Tests/Support/Support.h，
+    # 因此把 Tests/Support 加入包含路径，各子目录统一 #include "Support.h"。
+    target_include_directories(${_test} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Support)
 
-    # test_Main 是端到端示例（自带 main()），不接 gtest，避免：
-    #   1. 与 gtest_main 的 main() 重复定义；
-    #   2. --gtest_list_tests 时它照常打印自己的输出，被 gtest_discover_tests
-    #      误当作测试名解析，凭空多出一批「用例」。
-    if(NOT _test STREQUAL "test_Main")
-        # gtest_main 提供 main()，避免每个用例文件都要写入口函数
-        target_link_libraries(${_test} PRIVATE
-            GTest::gtest_main
-            ${LIBREPX_GTEST_TARGET}
-            librepx::librepx)
-    else()
-        target_link_libraries(${_test} PRIVATE librepx::librepx)
-    endif()
+    # 测试数据目录：用例通过 LIBREPX_TEST_DATA_DIR 定位 Tests/Cad 下的样例
+    target_compile_definitions(${_test} PRIVATE
+        LIBREPX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Cad")
+
+    # gtest_main 提供 main()，避免每个用例文件都要写入口函数
+    target_link_libraries(${_test} PRIVATE
+        GTest::gtest_main
+        ${LIBREPX_GTEST_TARGET}
+        librepx::librepx)
 
     # 可视化相关的用例额外链接 bpx.visual，并打开编译期开关
-    # test_Main 是端到端示例，也要上屏（BpxViewer），因此一并入围
-    if(_test MATCHES "BpxViewer|BpxVShape|BpxOrbitCamera|BpxMesh|BpxSTEP|BpxGlContext|BpxShaderProgram|BpxSurfaceTessellation|BpxMakeExtrusion|^test_Main$" AND TARGET bpx_visual)
+    if(_test MATCHES "BpxViewer|BpxVShape|BpxOrbitCamera|BpxMesh|BpxSTEP|BpxGlContext|BpxShaderProgram|BpxSurfaceTessellation|BpxMakeExtrusion" AND TARGET bpx_visual)
         target_link_libraries(${_test} PRIVATE librepx::bpx_visual)
         target_compile_definitions(${_test} PRIVATE LIBREPX_TEST_HAS_VISUAL=1)
     endif()
@@ -121,20 +118,10 @@ foreach(_source IN LISTS LIBREPX_TEST_SOURCES)
     endif()
 
     # 先登记输出目录，再注册测试，保证发现阶段能加载同目录下的动态库
-    if(_test STREQUAL "test_Main")
-        # 示例程序按「跑完且退出码为 0」判定，不做 gtest 用例发现。
-        # 注入 LIBREPX_HEADLESS=1：默认手动运行时它会开窗口并阻塞，CTest 里不能这样。
-        add_test(NAME ${_test} COMMAND $<TARGET_FILE:${_test}>)
-        set_tests_properties(${_test} PROPERTIES
+    gtest_discover_tests(${_test}
+        DISCOVERY_MODE PRE_TEST
+        DISCOVERY_TIMEOUT 30
+        PROPERTIES
             TIMEOUT 30
-            LABELS "smoke"
-            ENVIRONMENT "LIBREPX_HEADLESS=1")
-    else()
-        gtest_discover_tests(${_test}
-            DISCOVERY_MODE PRE_TEST
-            DISCOVERY_TIMEOUT 30
-            PROPERTIES
-                TIMEOUT 30
-                LABELS "unit")
-    endif()
+            LABELS "unit")
 endforeach()
