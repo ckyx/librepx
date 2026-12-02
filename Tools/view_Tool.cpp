@@ -304,6 +304,13 @@ int main(int argc, char** argv)
             return 1;
 
         BpxVShape visual(shape, options.segments, options.deflection);
+        BpxVProperty vP;
+        vP.SetFaceColor({0.8,0.8,0.8});
+        vP.SetLineColor({0,0,0});
+        vP.SetMeshLineColor({0,0,0});
+        vP.SetShowMeshLines(true);
+        
+        visual.SetProperty(vP);
 
         if (!visual.Mesh().HasGeometry() || visual.Mesh().TriangleCount() == 0)
         {

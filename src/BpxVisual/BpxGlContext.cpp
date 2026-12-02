@@ -210,6 +210,24 @@ int BpxGlContext::FramebufferHeight() const
     return height;
 }
 
+int BpxGlContext::WindowWidth() const
+{
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(m_Impl->Window, &width, &height);
+
+    return width;
+}
+
+int BpxGlContext::WindowHeight() const
+{
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(m_Impl->Window, &width, &height);
+
+    return height;
+}
+
 void BpxGlContext::MakeCurrent()
 {
     glfwMakeContextCurrent(m_Impl->Window);

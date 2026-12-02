@@ -15,6 +15,7 @@
 
 #include "BpxGlMesh.h"
 #include "BpxMat4.h"
+#include "BpxVProperty.h"
 
 /**
  * @brief 拓扑实体指针
@@ -99,6 +100,12 @@ public:
     /// 清空折线/端点/三角汤与包围盒，回到空场景
     void Clear() noexcept;
 
+    /// 显示属性（颜色、线宽、各类图元显隐）；与几何独立，重建后保持不变
+    const BpxVProperty& Property() const noexcept { return m_Property; }
+
+    /// 整体替换显示属性；下一次绘帧生效，不触发几何重建
+    void SetProperty(const BpxVProperty& property) noexcept { m_Property = property; }
+
 private:
     BpxGlMesh m_Mesh;
     std::vector<float> m_LinePositions;
@@ -106,6 +113,7 @@ private:
     BpxVec3f m_Min = BpxVec3f(0.0f, 0.0f, 0.0f);
     BpxVec3f m_Max = BpxVec3f(0.0f, 0.0f, 0.0f);
     bool m_HasGeometry = false;
+    BpxVProperty m_Property;
 };
 
 }  // namespace BpxNsVisual

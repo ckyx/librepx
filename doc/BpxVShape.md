@@ -84,6 +84,33 @@ viewer.Display(shape);             // 阻塞到窗口关闭；离屏用 RenderFr
 
 三角化细节见 [BpxMesh.md](BpxMesh.md)。
 
+## 显示属性
+
+外观不属于几何：`BpxVShape` 自带一份 `BpxVProperty`，由 `BpxViewer` 在绘帧时读取。
+
+```cpp
+BpxVShape visual(shape, 16);
+
+BpxVProperty property;
+property.SetShowFaces(false)                 // 只画线框
+        .SetLineColor(BpxVec3f(0.2f, 0.8f, 1.0f))
+        .SetLineWidth(2.0f)
+        .SetShowMeshLines(true);             // 顺便看三角剖分
+
+visual.SetProperty(property);                // 不重建几何，下一帧生效
+```
+
+| 语义 | 取值 | 默认 |
+| --- | --- | --- |
+| 实心面显隐 / 基色 | `ShowFaces` / `FaceColor` | true / `(0.78,0.80,0.84)` |
+| 边折线显隐 / 颜色 / 线宽 | `ShowLines` / `LineColor` / `LineWidth` | true / `(0.95,0.62,0.15)` / 1.0 |
+| 三角网格线显隐 / 颜色 | `ShowMeshLines` / `MeshLineColor` | false / `(0.30,0.32,0.36)` |
+| 顶点显隐 / 颜色 / 点边长 | `ShowVertices` / `VertexColor` / `VertexPointSize` | true / `(0.35,0.72,0.95)` / 7.0 |
+
+取值由 setter 夹紧：颜色夹到 `[0,1]`，线宽夹到 `[1,10]`、点边长夹到 `[1,64]`（像素），
+越界不抛异常。属性与 `Rebuild`/`Clear` 完全解耦：重建几何、清空数据都不会丢掉外观设置。
+窗口级参数（背景、视场、光照）仍归 `BpxViewerOptions`，见 [BpxViewer.md](BpxViewer.md)。
+
 ## 生命周期
 
 构造/重建时把拓扑与几何数据复制成 float 数组，之后不再持有形状指针。因此形状可以在
@@ -107,6 +134,12 @@ viewer.Display(shape);             // 阻塞到窗口关闭；离屏用 RenderFr
 | VS-09 | 非法段数/容差抛 `std::invalid_argument` |
 | VS-10 | `Rebuild(nullptr)` 清空旧数据 |
 | VS-11 | 两张相邻面共享一条边时，壳只输出一份折线 |
+| VS-12 | 属性默认值：面/边/顶点开、网格线关、线宽 1.0、点边长 7.0、颜色在 [0,1] |
+| VS-13 | `SetProperty` 只改外观，折线/网格顶点数不变 |
+| VS-14 | Rebuild 后属性保留 |
+| VS-12 | 属性默认值：面/边/顶点开、网格线关、线宽 1.0、点边长 7.0、颜色在 [0,1] |
+| VS-13 | `SetProperty` 只改外观，折线/网格顶点数不变 |
+| VS-14 | Rebuild 后属性保留 |
 | 曲面网格 | 圆柱/球面面产生非空网格，位置有限、逐顶点法向单位长度（1e-6） |
 | 曲面裁剪 | 半 patch 三角形数明显少于整张 patch，顶点投影回参数域后落在 patch 内 |
 | 孔洞 | 内环投影为内多边形，孔洞内的格子被剔除 |

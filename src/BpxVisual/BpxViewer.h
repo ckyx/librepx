@@ -5,7 +5,8 @@
  *
  * @details
  *   显示 BpxVShape 收集好的数据：边按参数域采样成折线，顶点画成方点，
- *   面则按三角网格做明暗着色。相机为轨道式，左键拖动旋转，滚轮缩放，Esc 关闭窗口。
+ *   面则按三角网格做明暗着色。相机为轨道式：左键拖动旋转、中键拖动平移、
+ *   右键拖动缩放、滚轮在光标处缩放，Esc 关闭窗口。
  *
  *   内部固定使用 3.3 core 管线：两个程序对象、四个顶点数组对象，
  *   没有固定管线调用，也没有立即模式。
@@ -28,8 +29,10 @@
 
 #include "BpxGlContext.h"
 #include "BpxMat4.h"
+#include "BpxOrbitCamera.h"
 #include "BpxVShape.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include "BpxNs.h"
@@ -37,22 +40,15 @@
 namespace BpxNsVisual
 {
 
-/// 查看器外观与交互参数
+/// 查看器场景级参数（形状自身的颜色/线宽/显隐见 BpxVProperty）
 struct BpxViewerOptions
 {
     BpxGlContextOptions Context;                                  ///< 窗口与上下文参数
     BpxVec3f Background   = BpxVec3f(0.09f, 0.10f, 0.12f);       ///< 背景色，线性空间取值
-    BpxVec3f EdgeColor    = BpxVec3f(0.95f, 0.62f, 0.15f);        ///< 边的显示颜色
-    BpxVec3f VertexColor  = BpxVec3f(0.35f, 0.72f, 0.95f);        ///< 顶点的显示颜色
     float FieldOfView     = 45.0f;                                ///< 垂直视场角，单位度
-    float VertexPointSize = 7.0f;                                 ///< 顶点方形点边长，单位像素
     float FitMargin       = 1.35f;                                ///< 自动取景留白系数，值越大视野越宽
-    bool DrawVertices     = true;                                 ///< 是否绘制顶点
-    BpxVec3f FaceColor    = BpxVec3f(0.78f, 0.80f, 0.84f);        ///< 面的基色，按法向做明暗
     BpxVec3f LightDirection = BpxVec3f(0.35f, 0.78f, 0.52f);      ///< 平行光方向（世界空间，内部归一化）
     float AmbientStrength = 0.35f;                                ///< 环境光占比，0 表示纯方向光
-    bool DrawSolidFaces   = true;                                 ///< 传入三角网格时是否绘制实心面
-    bool DrawWireframe    = true;                                 ///< 绘面时是否仍叠加边线
 };
 
 class BpxViewer final
@@ -94,12 +90,26 @@ public:
     /// 恢复自动取景，等价于重新计算相机距离
     void ResetCamera();
 
+    /// 当前相机状态，用于外部读取视角或做离线取景计算
+    const BpxOrbitCamera& Camera() const;
+
+    /**
+     * @brief 注册鼠标移动回调，无论是否按住左键都会触发
+     * @param handler 参数为窗口坐标（左上角原点，y 向下）；传空函数对象可注销
+     * @note  回调在内部相机更新之后调用，此时 `Camera()` 已是移动后的状态；
+     *        旋转与缩放仍由查看器自己完成，回调只用于拾取、状态栏等附加逻辑
+     */
+    void SetMouseMoveHandler(BpxNsVisual::BpxCursorHandler handler);
+
 private:
     struct Impl;
 
     BpxMat4 ComputeMvp() const;
     void UploadShape(const BpxVShape& shape);
-    void DrawScene(bool withMesh);
+    void DrawScene(const BpxVProperty& property);
+
+    /// 以当前光标为锚点做一次缩放，滚轮与右键拖动共用
+    void ZoomAtCursor(float factor);
 
     std::unique_ptr<Impl> m_Impl;
 };

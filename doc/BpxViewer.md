@@ -35,20 +35,17 @@ viewer.Display(visual);                  // 阻塞，直到窗口关闭
 | --- | --- | --- |
 | `Context` | `BpxGlContextOptions` 默认 | 窗口与上下文参数，1280x800、3.3 core、4x MSAA |
 | `Background` | `(0.09, 0.10, 0.12)` | 背景色，线性空间 |
-| `EdgeColor` | `(0.95, 0.62, 0.15)` | 边的颜色，暖橙 |
-| `VertexColor` | `(0.35, 0.72, 0.95)` | 顶点的颜色，浅蓝 |
-| `FaceColor` | `(0.78, 0.80, 0.84)` | 面的基色，按法向明暗 |
 | `LightDirection` | `(0.35, 0.78, 0.52)` | 平行光方向，世界空间，内部归一化 |
 | `AmbientStrength` | 0.35 | 环境光占比，0 表示纯方向光 |
 | `FieldOfView` | 45.0 | 垂直视场角，**单位是度** |
-| `VertexPointSize` | 7.0 | 顶点方形点边长，像素 |
 | `FitMargin` | 1.35 | 自动取景留白系数，越大视野越宽 |
-| `DrawVertices` | true | 是否绘制顶点 |
-| `DrawSolidFaces` | true | 有三角网格时是否绘制实心面 |
-| `DrawWireframe` | true | 绘面时是否仍叠加边线 |
 
 采样段数（`segmentsPerEdge`）与三角化容差已移到 `BpxVShape` 的构造参数，
 查看器不再关心它们。
+
+颜色、线宽与面/边/顶点/网格线的显隐不在选项里：它们属于每个形状自己的
+`BpxVProperty`（`BpxVShape::Property()` / `SetProperty()`），同一窗口里多个形状
+可以有不同外观。字段与默认值见 [BpxVShape.md](BpxVShape.md#显示属性)。
 
 `FieldOfView` 以度为单位，进入 `BpxPerspective` 前会转成弧度。
 
@@ -62,6 +59,8 @@ viewer.Display(visual);                  // 阻塞，直到窗口关闭
 | `const BpxGlContext& Context() const` | 当前上下文，用于读帧缓冲尺寸与驱动信息 |
 | `std::string DriverInfo() const` | 厂商 / 渲染器 / 版本 |
 | `void ResetCamera()` | 恢复自动取景 |
+| `const BpxOrbitCamera& Camera() const` | 当前相机状态，可离线读取视角/距离 |
+| `void SetMouseMoveHandler(BpxCursorHandler)` | 鼠标移动回调，无论是否按住左键都会触发 |
 
 `shape` 的生命周期由调用方持有，但内存早已在 `BpxVShape` 构造时复制成 float 数组，
 上传进显存后与形状无关；`Display` 期间只读这份 CPU 数据，不会回头访问拓扑对象。
@@ -83,8 +82,10 @@ viewer.Display(visual);                  // 阻塞，直到窗口关闭
    把面往观察者远侧推 `(1.0, 2.0)`；
 2. **边线**：面的深度已经写进缓冲，边线正好落在面边界上；偏移是为了让边线
    稳定地压在面之上，不会 z-fighting 闪烁；
-3. **顶点**：最后画，实心模式下通常关掉（`DrawVertices = false`）；
-4. 关掉深度测试，回到与线框模式一致的帧末状态。
+3. **网格线**（可选，`ShowMeshLines`）：用 `glPolygonMode(GL_LINE)` 复用面 VAO
+   再画一遍，画完复位 `GL_FILL`；
+4. **顶点**：最后画，`ShowVertices` 默认开，实体模式下可关；
+5. 关掉深度测试与绑定的 VAO，回到与线框模式一致的帧末状态。
 
 着色公式（片元着色器）：
 
@@ -102,10 +103,22 @@ C = C_{\text{face}} \cdot \left(a + (1-a)\left|\hat{n} \cdot \hat{l}\right|\righ
 
 ## 相机行为
 
-- 轨道式：以包围盒中心为旋转中心
-- 初始距离由 `Radius() * FitMargin` 决定，`FieldOfView` 再决定实际取景比例
-- `ResetCamera()` 把相机回到初始视角，等价于重新算一次距离
-- `up` 取 +Z，与库内 Z 竖向约定一致
+相机状态与数学都在 `BpxOrbitCamera` 里（见 [BpxOrbitCamera.md](BpxOrbitCamera.md)），
+查看器只负责把输入喂给它。
+
+- **左键拖动旋转**：像素增量 × 0.32°，绕**当前屏幕轴**旋转（水平绕 `Up`、竖直绕 `Right`），
+  因此翻到背面后拖动方向不会反；标架始终正交，不存在俯仰夹角或万向锁
+- **中键拖动平移**：注视点沿屏幕平面移动，模型跟手；每像素世界长度取焦平面尺度
+  `2·D·tan(fov/2)/H`，远近拖动的手感一致
+- **右键拖动缩放**：向上拖放大、向下拖缩小（`exp(dy·0.01)`），锚点同样是光标位置
+- **滚轮在光标处缩放**：先把光标映射到设备坐标，取该射线与焦平面的交点作为锚点，
+  相机绕锚点等比缩放，因此"鼠标指着的那一点"在屏幕上不动；撞到距离夹紧边界时锚点同样不漂
+- **鼠标键分工**：左键旋转、中键平移、右键缩放，三键共用同一条光标移动事件分发；
+  换键或松开时重新取基准，避免跨键坐标跳变被当成位移
+- **鼠标移动回调**：`SetMouseMoveHandler` 与拖拽状态无关，移动即回调，用于拾取、状态栏等；
+  回调发生在内部相机更新之后，此时 `Camera()` 已是本次移动后的状态
+- 初始距离由 `Radius() * FitMargin` 决定，`FieldOfView` 决定实际取景比例
+- `ResetCamera()` 保留当前视角，只把距离按取景重新算一次
 
 ## 生命周期与约束
 
@@ -132,7 +145,7 @@ viewer.RenderFrame(shape);
 
 | 用例 | 内容 | 条件 |
 | --- | --- | --- |
-| VW-01 | 选项默认值符合文档（含 `DrawSolidFaces`、`DrawWireframe`、`AmbientStrength` 范围） | 始终运行 |
+| VW-01 | 选项默认值符合文档（含 `BpxVProperty` 的显隐、线宽/点边长默认值，`AmbientStrength` 范围） | 始终运行 |
 | VW-02 | 隐藏窗口也能拿到上下文，帧缓冲尺寸与驱动信息非空 | 需 `LIBREPX_RUN_WINDOW_TESTS=1` |
 | VW-03 | 只含折线的 `BpxVShape` 连续两帧不抛异常 | 需 `LIBREPX_RUN_WINDOW_TESTS=1` |
 | VW-04 | 含三角网格的 `BpxVShape` 面 + 线框两帧不抛异常 | 需 `LIBREPX_RUN_WINDOW_TESTS=1` |

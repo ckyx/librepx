@@ -67,6 +67,9 @@ constexpr GlEnum GL_VENDOR            = 0x1F00;
 constexpr GlEnum GL_RENDERER          = 0x1F01;
 constexpr GlEnum GL_VERSION           = 0x1F02;
 constexpr GlEnum GL_PROGRAM_POINT_SIZE = 0x8642;
+constexpr GlEnum GL_FRONT_AND_BACK     = 0x0408;
+constexpr GlEnum GL_LINE              = 0x1B01;
+constexpr GlEnum GL_FILL              = 0x1B02;
 
 /**
  * @brief 现代 GL 入口点函数表
@@ -86,6 +89,7 @@ struct GlFunctions
     void (*DepthFunc)(GlEnum func) = nullptr;
     void (*CullFace)(GlEnum mode) = nullptr;
     void (*PolygonOffset)(GlFloat factor, GlFloat units) = nullptr;
+    void (*PolygonMode)(GlEnum face, GlEnum mode) = nullptr;
 
     void (*GenVertexArrays)(GlSizei n, GlUint* arrays) = nullptr;
     void (*BindVertexArray)(GlUint array) = nullptr;

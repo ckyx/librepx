@@ -34,7 +34,7 @@ struct BpxGlContextOptions
 {
     int Width         = 1280;                     ///< 窗口宽度，单位像素
     int Height        = 800;                      ///< 窗口高度，单位像素
-    std::string Title = "librepx GLViewer";       ///< 窗口标题
+    std::string Title = "BPX Shape Viewer";       ///< 窗口标题
     int MajorVersion  = 3;                        ///< 请求的 GL 主版本
     int MinorVersion  = 3;                        ///< 请求的 GL 次版本
     int SampleCount   = 4;                        ///< 多重采样数，0 表示关闭
@@ -86,6 +86,12 @@ public:
 
     /// 绘制区高度，单位像素，已考虑高分屏缩放
     int FramebufferHeight() const;
+
+    /// 窗口逻辑宽度，单位像素；光标坐标以该尺寸为基准
+    int WindowWidth() const;
+
+    /// 窗口逻辑高度，单位像素
+    int WindowHeight() const;
 
     /// 显式设为当前上下文，多窗口场景下使用
     void MakeCurrent();

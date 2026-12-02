@@ -176,7 +176,9 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 | [BpxGlContext](doc/BpxGlContext.md) | 窗口与 3.3 core 上下文，PIMPL 隔离 GLFW |
 | [BpxShaderProgram](doc/BpxShaderProgram.md) | GLSL 编译链接与 uniform 名称缓存 |
 | [BpxMat4](doc/BpxMat4.md) | 列主序矩阵与向量工具，透视投影、观察矩阵 |
-| [BpxVShape](doc/BpxVShape.md) | 任意形状一次收集折线、端点与三角网格 |
+| [BpxVShape](doc/BpxVShape.md) | 任意形状一次收集折线、端点与三角网格，并持有 `BpxVProperty` 外观 |
+| [BpxVProperty](doc/BpxVProperty.md) | 单形状外观：颜色、线宽、面/边/顶点/网格线显隐 |
+| [BpxOrbitCamera](doc/BpxOrbitCamera.md) | 轨道相机：屏幕轴旋转（背面不反）、中键平移、光标锚定缩放 |
 | [BpxMesh](doc/BpxMesh.md) | 面/壳/实体三角化成三角汤（平面裁剪 + 曲面参数采样） |
 | [BpxViewer](doc/BpxViewer.md) | 查看器，`Display(BpxVShape)` 与轨道相机 |
 
@@ -281,7 +283,7 @@ src/
 │   ├── Mesh/                 BpxIncrementalMesh（平面三角化）
 │   └── Algorithms/           求交、离散化、重建（占位）
 ├── BpxIo/                    单库 bpx.io
-└── BpxVisual/                单库 bpx.visual（BpxVShape、BpxMesh、BpxViewer）
+└── BpxVisual/                单库 bpx.visual（BpxVShape、BpxVProperty、BpxOrbitCamera、BpxViewer）
 Tests/                        GoogleTest 用例与 CTest 集成
 doc/                          按类型逐个一份的详细文档
 out-refactor/                 当前 build-refactor 的产物落地目录（已 gitignore）
@@ -291,7 +293,7 @@ out-refactor/                 当前 build-refactor 的产物落地目录（已 
 
 ## 测试基线
 
-**47 个测试源文件、464 条 CTest 记录（463 个 gtest 用例 + 1 条端到端示例 `test_Main`），
+**48 个测试源文件、450 条 CTest 记录（449 个 gtest 用例 + 1 条端到端示例 `test_Main`），
 当前 `build` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 窗口用例需要真实 GL 上下文，用环境变量显式开启：

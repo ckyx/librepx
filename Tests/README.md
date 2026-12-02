@@ -3,7 +3,7 @@
 本文件是 librepx 单元测试的说明：覆盖范围、运行方式、用例矩阵、断言约定、通过准则、
 已知缺口与维护流程。**改动被测代码后，请先读第 10 节再动手。**
 
-当前基线：**47 个测试源文件、437 条 CTest 记录（436 个 gtest 用例 + 1 条端到端示例），
+当前基线：**48 个测试源文件、450 条 CTest 记录（449 个 gtest 用例 + 1 条端到端示例），
 `build-refactor` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 ---
@@ -56,7 +56,8 @@ Tests/
 ├── test_BpxVector3d.cpp             # 19 条
 ├── test_BpxVertex.cpp               # 11 条
 ├── test_BpxViewer.cpp               #  4 条（后三条默认 SKIP；未启用 visual 时 1 条占位）
-├── test_BpxVShape.cpp               # 11 条
+├── test_BpxVShape.cpp               # 14 条
+├── test_BpxOrbitCamera.cpp         # 10 条：屏幕轴旋转 / 中键平移 / 光标锚定缩放 / 距离夹紧
 ├── test_BpxWire.cpp                 # 16 条 + 5 条 static_assert
 ├── test_Main.cpp                    # 端到端示例（Vertex→…→Solid 立方体 + 显示）
 └── README.md
@@ -178,10 +179,11 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 | `test_BpxShape` | 类型/方向、IsSame/IsEqual、空形状、基类指针 |
 | `test_BpxSolid` | 外壳/内壳、封闭性判定、地址稳定、非拷贝/移动 |
 | `test_BpxIncrementalMesh` | 平面三角化、节点/三角形数量、签名缓存 |
-| `test_BpxVShape` | 折线/端点/网格数量、网格边界线框、公共边去重、Rebuild、参数校验 |
+| `test_BpxVShape` | 折线/端点/网格数量、网格边界线框、公共边去重、Rebuild、参数校验、显示属性默认值与持久性 |
 | `test_BpxMesh` | 三角汤不变量、法向单位、绕序、壳/体合并 |
 | `test_BpxSurfaceTessellation` | 显示网格与 `BpxIncrementalMesh` 逐三角形一致、圆柱半 patch/球面 patch 面积对账、孔洞扣面积、Bézier patch、平面回归、Project 往返、ParameterDomain |
 | `test_BpxViewer` | 选项默认值；隐藏上下文/线框/实心两帧（默认 SKIP） |
+| `test_BpxOrbitCamera` | 取景距离公式、背面拖动方向一致、标架正交、中键平移尺度、锚点缩放屏幕位置不变、距离夹紧 |
 | `test_Main` | Vertex→Edge→Wire→Face→Shell→Solid 自底向上立方体 + 显示 |
 
 关键补充：
@@ -221,7 +223,7 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 4. 静态库与动态库至少各跑一次全量用例（发布前）；
 5. 安装后的 `find_package` 消费验证可编译运行（发布前）。
 
-当前基线：**47 个测试源文件、437 条 CTest（436 gtest + 1 smoke），3 条窗口用例 SKIP。**
+当前基线：**48 个测试源文件、450 条 CTest（449 gtest + 1 smoke），3 条窗口用例 SKIP。**
 
 ---
 

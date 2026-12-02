@@ -100,7 +100,7 @@ foreach(_source IN LISTS LIBREPX_TEST_SOURCES)
 
     # 可视化相关的用例额外链接 bpx.visual，并打开编译期开关
     # test_Main 是端到端示例，也要上屏（BpxViewer），因此一并入围
-    if(_test MATCHES "BpxViewer|BpxVShape|BpxMesh|BpxSTEP|BpxGlContext|BpxShaderProgram|BpxSurfaceTessellation|BpxExtruder|^test_Main$" AND TARGET bpx_visual)
+    if(_test MATCHES "BpxViewer|BpxVShape|BpxOrbitCamera|BpxMesh|BpxSTEP|BpxGlContext|BpxShaderProgram|BpxSurfaceTessellation|BpxMakeExtrusion|^test_Main$" AND TARGET bpx_visual)
         target_link_libraries(${_test} PRIVATE librepx::bpx_visual)
         target_compile_definitions(${_test} PRIVATE LIBREPX_TEST_HAS_VISUAL=1)
     endif()
