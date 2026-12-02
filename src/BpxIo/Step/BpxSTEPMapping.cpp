@@ -22,6 +22,10 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -1730,3 +1734,5 @@ BpxResult<BpxShape> BpxSTEPMapping::Build()
     }
     return BpxShape(m_Graph, &compound);
 }
+}  // namespace BpxNsIo
+

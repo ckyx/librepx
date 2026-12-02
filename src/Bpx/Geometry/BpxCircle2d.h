@@ -13,6 +13,10 @@
 
 #include "BpxCurve2d.h"
 #include "BpxPoint2d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxCircle2d final : public BpxCurve2d
 {
@@ -48,4 +52,5 @@ private:
     bool m_Clockwise;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_CIRCLE2D_H_INCLUDED

@@ -11,6 +11,10 @@
 
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPEntity
 {
@@ -40,4 +44,5 @@ private:
     std::vector<BpxSTEPValue> m_Components;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_ENTITY_H_INCLUDED

@@ -1,9 +1,13 @@
 #include "BpxCylinderSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxCylinderSurface::BpxCylinderSurface(
     const BpxPoint3d& origin,
@@ -12,27 +16,27 @@ BpxCylinderSurface::BpxCylinderSurface(
     : m_Origin(origin)
     , m_Radius(radius)
 {
-    if (!BpxGeometryMath::IsFinite(origin))
+    if (!BpxNsMath::IsFinite(origin))
     {
         throw std::invalid_argument(
             "BpxCylinderSurface: origin is not finite.");
     }
 
-    if (!BpxGeometryMath::IsFinite(axisDirection) ||
-        axisDirection.Length() <= BpxGeometryMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(axisDirection) ||
+        axisDirection.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxCylinderSurface: axis direction must be finite and non-zero.");
     }
 
-    if (!BpxGeometryMath::IsFinite(radius) || radius <= 0.0)
+    if (!BpxNsMath::IsFinite(radius) || radius <= 0.0)
     {
         throw std::invalid_argument(
             "BpxCylinderSurface: radius must be finite and positive.");
     }
 
     m_Axis = axisDirection.Normalized();
-    m_UDirection = BpxGeometryMath::AnyPerpendicularUnit(m_Axis);
+    m_UDirection = BpxNsMath::AnyPerpendicularUnit(m_Axis);
     m_VDirection = m_Axis.Cross(m_UDirection);
 }
 
@@ -87,18 +91,18 @@ bool BpxCylinderSurface::Project(
     constexpr double kTwoPi =
         6.283185307179586476925286766559005768;
 
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
 
     const BpxVector3d offset =
-        BpxGeometryMath::VectorBetween(m_Origin, point);
+        BpxNsMath::VectorBetween(m_Origin, point);
 
     const double cosine =
-        BpxGeometryMath::Dot(offset, m_UDirection);
+        BpxNsMath::Dot(offset, m_UDirection);
     const double sine =
-        BpxGeometryMath::Dot(offset, m_VDirection);
+        BpxNsMath::Dot(offset, m_VDirection);
 
     u = std::atan2(sine, cosine);
 
@@ -107,7 +111,7 @@ bool BpxCylinderSurface::Project(
         u += kTwoPi;
     }
 
-    v = BpxGeometryMath::Dot(offset, m_Axis);
+    v = BpxNsMath::Dot(offset, m_Axis);
 
     return std::isfinite(u) && std::isfinite(v);
 }
@@ -146,3 +150,5 @@ double BpxCylinderSurface::Radius() const noexcept
 {
     return m_Radius;
 }
+}  // namespace BpxNsGeometry
+

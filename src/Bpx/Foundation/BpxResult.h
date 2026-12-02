@@ -4,6 +4,10 @@
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 /// 可恢复失败的状态码；成功为 Ok
 enum class BpxStatus
@@ -103,4 +107,5 @@ BpxResult<T> BpxFail(BpxStatus status)
     return BpxResult<T>(status);
 }
 
+}  // namespace BpxNsFoundation
 #endif

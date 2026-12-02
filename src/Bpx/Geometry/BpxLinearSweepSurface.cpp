@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 namespace
 {
@@ -21,8 +25,8 @@ BpxLinearSweepSurface::BpxLinearSweepSurface(
     , m_FirstParameter(firstParameter)
     , m_LastParameter(lastParameter)
 {
-    if (!BpxMath::IsFinite(sweepVector) ||
-        sweepVector.Length() <= BpxMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(sweepVector) ||
+        sweepVector.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxLinearSweepSurface: sweep vector must be finite and non-zero");
@@ -58,7 +62,7 @@ BpxVector3d BpxLinearSweepSurface::Normal(double u, double v) const
     const BpxPoint3d uPlus = Value(u + m_ProfileStep, v);
     const BpxPoint3d uMinus = Value(u - m_ProfileStep, v);
 
-    const BpxVector3d partialU = BpxMath::VectorBetween(
+    const BpxVector3d partialU = BpxNsMath::VectorBetween(
         uMinus, uPlus) * (1.0 / (2.0 * m_ProfileStep));
 
     return partialU.Cross(m_SweepVector).Normalized();
@@ -114,3 +118,5 @@ double BpxLinearSweepSurface::LastParameter() const noexcept
 {
     return m_LastParameter;
 }
+}  // namespace BpxNsGeometry
+

@@ -5,6 +5,10 @@
 #include "BpxVector3d.h"
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxVector3d::BpxVector3d() :
     m_X(0.0), m_Y(0.0), m_Z(0.0)
@@ -76,3 +80,5 @@ BpxVector3d BpxVector3d::Normalized() const
 
     return *this * (1.0 / length);
 }
+}  // namespace BpxNsGeometry
+

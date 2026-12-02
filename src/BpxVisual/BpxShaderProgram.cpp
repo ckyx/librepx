@@ -6,22 +6,26 @@
 
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 namespace
 {
 
 /// 取出着色器或程序的日志文本，长度可能为 0，直接返回空串
-std::string FetchLog(const bpxgl::GlFunctions& gl, bpxgl::GlUint handle, bool isShader)
+std::string FetchLog(const BpxNsVisual::GlFunctions& gl, BpxNsVisual::GlUint handle, bool isShader)
 {
-    bpxgl::GlInt length = 0;
+    BpxNsVisual::GlInt length = 0;
 
     if (isShader)
     {
-        gl.GetShaderiv(handle, bpxgl::GL_INFO_LOG_LENGTH, &length);
+        gl.GetShaderiv(handle, BpxNsVisual::GL_INFO_LOG_LENGTH, &length);
     }
     else
     {
-        gl.GetProgramiv(handle, bpxgl::GL_INFO_LOG_LENGTH, &length);
+        gl.GetProgramiv(handle, BpxNsVisual::GL_INFO_LOG_LENGTH, &length);
     }
 
     if (length <= 0)
@@ -54,12 +58,12 @@ std::string FetchLog(const bpxgl::GlFunctions& gl, bpxgl::GlUint handle, bool is
 }
 
 /// 编译单个着色器，失败即抛出带原文的异常
-bpxgl::GlUint CompileShader(const bpxgl::GlFunctions& gl,
-                            bpxgl::GlEnum type,
+BpxNsVisual::GlUint CompileShader(const BpxNsVisual::GlFunctions& gl,
+                            BpxNsVisual::GlEnum type,
                             const std::string& source,
                             const char* stageName)
 {
-    const bpxgl::GlUint shader = gl.CreateShader(type);
+    const BpxNsVisual::GlUint shader = gl.CreateShader(type);
 
     if (shader == 0)
     {
@@ -70,10 +74,10 @@ bpxgl::GlUint CompileShader(const bpxgl::GlFunctions& gl,
     gl.ShaderSource(shader, 1, &text, nullptr);
     gl.CompileShader(shader);
 
-    bpxgl::GlInt status = 0;
-    gl.GetShaderiv(shader, bpxgl::GL_COMPILE_STATUS, &status);
+    BpxNsVisual::GlInt status = 0;
+    gl.GetShaderiv(shader, BpxNsVisual::GL_COMPILE_STATUS, &status);
 
-    if (status == bpxgl::GL_FALSE)
+    if (status == BpxNsVisual::GL_FALSE)
     {
         const std::string log = FetchLog(gl, shader, true);
         gl.DeleteShader(shader);
@@ -85,18 +89,18 @@ bpxgl::GlUint CompileShader(const bpxgl::GlFunctions& gl,
 
 }  // namespace
 
-BpxShaderProgram::BpxShaderProgram(const bpxgl::GlFunctions& gl,
+BpxShaderProgram::BpxShaderProgram(const BpxNsVisual::GlFunctions& gl,
                                    const std::string& vertexSource,
                                    const std::string& fragmentSource) :
     m_Gl(&gl),
     m_Program(0)
 {
-    const bpxgl::GlUint vertexShader =
-        CompileShader(gl, bpxgl::GL_VERTEX_SHADER, vertexSource, "vertex stage");
-    const bpxgl::GlUint fragmentShader =
-        CompileShader(gl, bpxgl::GL_FRAGMENT_SHADER, fragmentSource, "fragment stage");
+    const BpxNsVisual::GlUint vertexShader =
+        CompileShader(gl, BpxNsVisual::GL_VERTEX_SHADER, vertexSource, "vertex stage");
+    const BpxNsVisual::GlUint fragmentShader =
+        CompileShader(gl, BpxNsVisual::GL_FRAGMENT_SHADER, fragmentSource, "fragment stage");
 
-    const bpxgl::GlUint program = gl.CreateProgram();
+    const BpxNsVisual::GlUint program = gl.CreateProgram();
 
     if (program == 0)
     {
@@ -109,14 +113,14 @@ BpxShaderProgram::BpxShaderProgram(const bpxgl::GlFunctions& gl,
     gl.AttachShader(program, fragmentShader);
     gl.LinkProgram(program);
 
-    bpxgl::GlInt status = 0;
-    gl.GetProgramiv(program, bpxgl::GL_LINK_STATUS, &status);
+    BpxNsVisual::GlInt status = 0;
+    gl.GetProgramiv(program, BpxNsVisual::GL_LINK_STATUS, &status);
 
     // 链接完成后着色器对象即可删除，程序内部会保留编译产物
     gl.DeleteShader(vertexShader);
     gl.DeleteShader(fragmentShader);
 
-    if (status == bpxgl::GL_FALSE)
+    if (status == BpxNsVisual::GL_FALSE)
     {
         const std::string log = FetchLog(gl, program, false);
         gl.DeleteProgram(program);
@@ -140,12 +144,12 @@ void BpxShaderProgram::Use() const
     m_Gl->UseProgram(m_Program);
 }
 
-bpxgl::GlUint BpxShaderProgram::Id() const noexcept
+BpxNsVisual::GlUint BpxShaderProgram::Id() const noexcept
 {
     return m_Program;
 }
 
-bpxgl::GlInt BpxShaderProgram::UniformLocation(const std::string& name) const
+BpxNsVisual::GlInt BpxShaderProgram::UniformLocation(const std::string& name) const
 {
     auto it = m_Uniforms.find(name);
 
@@ -154,7 +158,7 @@ bpxgl::GlInt BpxShaderProgram::UniformLocation(const std::string& name) const
         return it->second;
     }
 
-    const bpxgl::GlInt location = m_Gl->GetUniformLocation(m_Program, name.c_str());
+    const BpxNsVisual::GlInt location = m_Gl->GetUniformLocation(m_Program, name.c_str());
     m_Uniforms.emplace(name, location);
 
     return location;
@@ -162,7 +166,7 @@ bpxgl::GlInt BpxShaderProgram::UniformLocation(const std::string& name) const
 
 void BpxShaderProgram::SetMatrix4(const std::string& name, const BpxMat4& value) const
 {
-    const bpxgl::GlInt location = UniformLocation(name);
+    const BpxNsVisual::GlInt location = UniformLocation(name);
 
     if (location < 0)
     {
@@ -170,12 +174,12 @@ void BpxShaderProgram::SetMatrix4(const std::string& name, const BpxMat4& value)
     }
 
     // 列主序与 BpxMat4 的存储顺序一致，因此 transpose 传 GL_FALSE
-    m_Gl->UniformMatrix4fv(location, 1, bpxgl::GL_FALSE, value.M);
+    m_Gl->UniformMatrix4fv(location, 1, BpxNsVisual::GL_FALSE, value.M);
 }
 
 void BpxShaderProgram::SetVec3(const std::string& name, float x, float y, float z) const
 {
-    const bpxgl::GlInt location = UniformLocation(name);
+    const BpxNsVisual::GlInt location = UniformLocation(name);
 
     if (location < 0)
     {
@@ -187,7 +191,7 @@ void BpxShaderProgram::SetVec3(const std::string& name, float x, float y, float 
 
 void BpxShaderProgram::SetFloat(const std::string& name, float value) const
 {
-    const bpxgl::GlInt location = UniformLocation(name);
+    const BpxNsVisual::GlInt location = UniformLocation(name);
 
     if (location < 0)
     {
@@ -196,3 +200,5 @@ void BpxShaderProgram::SetFloat(const std::string& name, float value) const
 
     m_Gl->Uniform1f(location, value);
 }
+}  // namespace BpxNsVisual
+

@@ -9,12 +9,26 @@
  */
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxIncrementalMesh.h"
 #include "BpxLine3d.h"
 #include "BpxMesh.h"
-#include "BpxMeshBoundary.h"
+#include "BpxTopologyOps.h"
 #include "BpxMeshSampling.h"
-#include "BpxMeshStatus.h"
+#include "BpxMesh.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
 #include "BpxTpCoEdge.h"
@@ -135,7 +149,7 @@ TEST(MeshSeamRegistry, MeshSegmentMismatchIsReported)
     left.Triangles().push_back(BpxMeshTriangle{0, 2, 4});
     left.Triangles().push_back(BpxMeshTriangle{2, 3, 4});
     left.SetStatus(BpxMeshStatus::Ok);
-    bpx::mesh::detail::BuildBoundaryEdges(left);
+    BpxNsMeshDetail::BuildBoundaryEdges(left);
 
     // 右面：共享边整段只有一段
     BpxMesh right;
@@ -146,9 +160,9 @@ TEST(MeshSeamRegistry, MeshSegmentMismatchIsReported)
     right.Triangles().push_back(BpxMeshTriangle{0, 1, 2});
     right.Triangles().push_back(BpxMeshTriangle{0, 2, 3});
     right.SetStatus(BpxMeshStatus::Ok);
-    bpx::mesh::detail::BuildBoundaryEdges(right);
+    BpxNsMeshDetail::BuildBoundaryEdges(right);
 
-    bpx::mesh::BpxEdgeSampler sampler(0.1, 0.5);
+    BpxNsMesh::BpxEdgeSampler sampler(0.1, 0.5);
 
     const std::unordered_map<const BpxTpFace*, const BpxMesh*> meshes = {
         {&shell.GetFace(0), &left},

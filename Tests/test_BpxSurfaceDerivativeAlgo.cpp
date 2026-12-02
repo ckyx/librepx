@@ -4,6 +4,20 @@
  */
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxBezierSurface.h"
 #include "BpxCylinderSurface.h"
 #include "BpxMath.h"
@@ -24,13 +38,13 @@ constexpr double kPi = 3.141592653589793238462643383279502884;
 
 BpxVector3d Difference(const BpxPoint3d& from, const BpxPoint3d& to)
 {
-    return BpxMath::VectorBetween(from, to);
+    return BpxNsMath::VectorBetween(from, to);
 }
 
 BpxVector3d NumericSecondU(const BpxSurface3d& surface, double u, double v,
                            double h)
 {
-    return BpxMath::Add(
+    return BpxNsMath::Add(
                Difference(surface.Value(u, v), surface.Value(u + h, v)),
                Difference(surface.Value(u, v), surface.Value(u - h, v))) *
            (1.0 / (h * h));
@@ -39,7 +53,7 @@ BpxVector3d NumericSecondU(const BpxSurface3d& surface, double u, double v,
 BpxVector3d NumericSecondV(const BpxSurface3d& surface, double u, double v,
                            double h)
 {
-    return BpxMath::Add(
+    return BpxNsMath::Add(
                Difference(surface.Value(u, v), surface.Value(u, v + h)),
                Difference(surface.Value(u, v), surface.Value(u, v - h))) *
            (1.0 / (h * h));
@@ -53,7 +67,7 @@ BpxVector3d NumericMixed(const BpxSurface3d& surface, double u, double v,
     const BpxPoint3d mp = surface.Value(u - h, v + h);
     const BpxPoint3d mm = surface.Value(u - h, v - h);
 
-    return BpxMath::Add(Difference(pm, pp), Difference(mp, mm)) *
+    return BpxNsMath::Add(Difference(pm, pp), Difference(mp, mm)) *
            (1.0 / (4.0 * h * h));
 }
 
@@ -73,7 +87,7 @@ TEST(SurfaceDerivative2, PlaneHasZeroSecondDerivativeAndZeroCurvature)
                                 BpxVector3d(0.0, 3.0, 0.0));
 
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(plane, 0.37, 0.81);
+        BpxSurfaceDerivativeAlgo::Evaluate(plane, 0.37, 0.81);
 
     ASSERT_TRUE(derivative.Valid);
     ASSERT_TRUE(derivative.Analytic);
@@ -96,7 +110,7 @@ TEST(SurfaceDerivative2, CylinderHasOneZeroPrincipalCurvature)
     const double u = 0.7;
     const double v = 3.1;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(cylinder, u, v);
+        BpxSurfaceDerivativeAlgo::Evaluate(cylinder, u, v);
 
     ASSERT_TRUE(derivative.Valid);
     ASSERT_TRUE(derivative.Analytic);
@@ -114,7 +128,7 @@ TEST(SurfaceDerivative2, CylinderHasOneZeroPrincipalCurvature)
     EXPECT_NEAR(derivative.MeanCurvature, 0.25, 1e-12);
 
     const BpxVector3d surfaceNormal = cylinder.Normal(u, v).Normalized();
-    EXPECT_NEAR(BpxMath::Dot(derivative.UnitNormal, surfaceNormal), 1.0,
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.UnitNormal, surfaceNormal), 1.0,
                 1e-12);
 }
 
@@ -125,7 +139,7 @@ TEST(SurfaceDerivative2, SphereCurvatureIsInverseRadius)
     const double u = 2.1;
     const double v = 1.2;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(sphere, u, v);
+        BpxSurfaceDerivativeAlgo::Evaluate(sphere, u, v);
 
     ASSERT_TRUE(derivative.Valid);
     ASSERT_TRUE(derivative.Analytic);
@@ -138,7 +152,7 @@ TEST(SurfaceDerivative2, SphereCurvatureIsInverseRadius)
     EXPECT_NEAR(derivative.GaussianCurvature, expected * expected, 1e-12);
 
     const BpxVector3d surfaceNormal = sphere.Normal(u, v).Normalized();
-    EXPECT_NEAR(BpxMath::Dot(derivative.UnitNormal, surfaceNormal), 1.0,
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.UnitNormal, surfaceNormal), 1.0,
                 1e-12);
 }
 
@@ -146,7 +160,7 @@ TEST(SurfaceDerivative2, SpherePoleIsReportedAsSingular)
 {
     const BpxSphereSurface sphere(BpxPoint3d(0.0, 0.0, 0.0), 3.0);
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(sphere, 1.0, 0.0);
+        BpxSurfaceDerivativeAlgo::Evaluate(sphere, 1.0, 0.0);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_FALSE(derivative.CurvatureValid);
@@ -162,7 +176,7 @@ TEST(SurfaceDerivative2, TorusOuterEquatorHasExpectedPrincipalCurvatures)
                                 major, minor);
 
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(torus, 0.3, 0.0);
+        BpxSurfaceDerivativeAlgo::Evaluate(torus, 0.3, 0.0);
 
     ASSERT_TRUE(derivative.Valid);
     ASSERT_TRUE(derivative.Analytic);
@@ -191,7 +205,7 @@ TEST(SurfaceDerivative2, BezierSecondDerivativesMatchFiniteDifferences)
     const double v = 0.61;
     const double h = 1e-3;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(bezier, u, v);
+        BpxSurfaceDerivativeAlgo::Evaluate(bezier, u, v);
 
     ASSERT_TRUE(derivative.Valid);
     ASSERT_TRUE(derivative.Analytic);
@@ -223,7 +237,7 @@ TEST(SurfaceDerivative2, NurbsUsesNumericFallbackButKeepsCurvatureConsistent)
 
     const BpxNurbsSurface nurbs(net, weights, knots, knots, 2, 2);
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(nurbs, 0.3, 0.7);
+        BpxSurfaceDerivativeAlgo::Evaluate(nurbs, 0.3, 0.7);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_FALSE(derivative.Analytic);

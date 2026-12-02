@@ -35,6 +35,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 一对候选面片（原始输入数组里的下标，恒满足 First < Second）
@@ -81,22 +85,31 @@ struct BpxIntersectPairResult
 };
 
 /**
- * @brief 用包围盒做面配对
- * @param boxes   各面片的轴对齐盒（无效盒会被跳过并计入 `InvalidCount`）
- * @param options 外扩距离、候选对上限、采样密度（仅补片重载使用）
- * @return 候选对与统计；输入为空或全部无效时 `Pairs` 为空
+ * @brief 面配对算法（类名 = 文件名）
+ * @details 唯一入口 `Compute`（盒重载 / 补片重载）；数据载体在文件内。
  */
-BpxIntersectPairResult BpxIntersectPairAlgo(
-    const std::vector<BpxSurfacePatchBox>& boxes,
-    const BpxIntersectPairOptions& options = BpxIntersectPairOptions());
+class BpxIntersectPairAlgo final
+{
+public:
+    /**
+     * @brief 用包围盒做面配对
+     * @param boxes   各面片的轴对齐盒（无效盒会被跳过并计入 `InvalidCount`）
+     * @param options 外扩距离、候选对上限、采样密度（仅补片重载使用）
+     * @return 候选对与统计；输入为空或全部无效时 `Pairs` 为空
+     */
+    static BpxIntersectPairResult Compute(
+        const std::vector<BpxSurfacePatchBox>& boxes,
+        const BpxIntersectPairOptions& options = BpxIntersectPairOptions());
 
-/**
- * @brief 直接用补片做面配对（内部按 `SamplesPerDirection` 折算成盒）
- * @param patches 各面片的显式参数域补片（`Valid() == false` 计入 `InvalidCount`）
- * @param options 同盒版本；`SamplesPerDirection` 在这里起作用
- */
-BpxIntersectPairResult BpxIntersectPairAlgo(
-    const std::vector<BpxSurfacePatch>& patches,
-    const BpxIntersectPairOptions& options = BpxIntersectPairOptions());
+    /**
+     * @brief 直接用补片做面配对（内部按 `SamplesPerDirection` 折算成盒）
+     * @param patches 各面片的显式参数域补片（`Valid() == false` 计入 `InvalidCount`）
+     * @param options 同盒版本；`SamplesPerDirection` 在这里起作用
+     */
+    static BpxIntersectPairResult Compute(
+        const std::vector<BpxSurfacePatch>& patches,
+        const BpxIntersectPairOptions& options = BpxIntersectPairOptions());
+};
 
+}  // namespace BpxNsAlgorithms
 #endif  // BPX_ALGORITHMS_INTERSECTPAIRALGO_H_INCLUDED

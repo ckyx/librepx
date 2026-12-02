@@ -1,23 +1,33 @@
 #include <array>
+
+#include "BpxNs.h"
+#include "TestShapes.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <vector>
 
-#include "BpxEdgeMaker.h"
-#include "BpxFaceMaker.h"
 #include "BpxLine3d.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
 #include "BpxShape.h"
-#include "BpxShellMaker.h"
-#include "BpxSolidMaker.h"
 #include "BpxVector3d.h"
-#include "BpxVertexMaker.h"
 #include "BpxViewer.h"
-#include "BpxVisualShape.h"
-#include "BpxWireMaker.h"
+#include "BpxVShape.h"
 
 namespace
 {
@@ -27,7 +37,7 @@ bool WindowTestsEnabled()
     return value != nullptr && std::strcmp(value, "1") == 0;
 }
 
-BpxVector3d Delta(const BpxPoint3d& from, const BpxPoint3d& to)
+BpxVector3d LocalDelta(const BpxPoint3d& from, const BpxPoint3d& to)
 {
     return BpxVector3d(
         to.X() - from.X(),
@@ -57,14 +67,14 @@ int main()
     std::array<BpxShape, 8> vertex;
     for (int i = 0; i < 8; ++i)
     {
-        vertex[i] = BpxVertexMaker(p[i]).Shape();
+        vertex[i] = MakeVertex(p[i]);
     }
 
     // 2) Edge：12 条棱，顶点来自独立 Maker，跨图组合
     const auto makeEdge = [&](int a, int b)
     {
-        const BpxLine3d line(p[a], Delta(p[a], p[b]));
-        return BpxEdgeMaker(vertex[a], vertex[b], line, 0.0, 1.0).Shape();
+        const BpxLine3d line(p[a], LocalDelta(p[a], p[b]));
+        return MakeEdge(vertex[a], vertex[b], line, 0.0, 1.0);
     };
     const BpxShape e01 = makeEdge(0, 1);
     const BpxShape e12 = makeEdge(1, 2);
@@ -82,7 +92,7 @@ int main()
     // 3) Wire：每个面一条闭合线框，复用同一条边的句柄
     const auto makeWire = [&](std::vector<BpxShape> edges)
     {
-        return BpxWireMaker(std::move(edges), true).Shape();
+        return MakeWire(std::move(edges), true);
     };
     const BpxShape wBottom = makeWire({e01, e12, e23, e30});
     const BpxShape wTop = makeWire({e45, e56, e67, e74});
@@ -98,25 +108,25 @@ int main()
     {
         return BpxMakeHandle<BpxPlaneSurface>(origin, u, v);
     };
-    const BpxShape fBottom = BpxFaceMaker(
-        makeSurface(p[0], Delta(p[0], p[3]), Delta(p[0], p[1])), wBottom).Shape();
-    const BpxShape fTop = BpxFaceMaker(
-        makeSurface(p[4], Delta(p[4], p[5]), Delta(p[4], p[7])), wTop).Shape();
-    const BpxShape fFront = BpxFaceMaker(
-        makeSurface(p[0], Delta(p[0], p[1]), Delta(p[0], p[4])), wFront).Shape();
-    const BpxShape fBack = BpxFaceMaker(
-        makeSurface(p[3], Delta(p[3], p[7]), Delta(p[3], p[2])), wBack).Shape();
-    const BpxShape fLeft = BpxFaceMaker(
-        makeSurface(p[0], Delta(p[0], p[4]), Delta(p[0], p[3])), wLeft).Shape();
-    const BpxShape fRight = BpxFaceMaker(
-        makeSurface(p[1], Delta(p[1], p[2]), Delta(p[1], p[5])), wRight).Shape();
+    const BpxShape fBottom = MakeFace(
+        makeSurface(p[0], LocalDelta(p[0], p[3]), LocalDelta(p[0], p[1])), wBottom);
+    const BpxShape fTop = MakeFace(
+        makeSurface(p[4], LocalDelta(p[4], p[5]), LocalDelta(p[4], p[7])), wTop);
+    const BpxShape fFront = MakeFace(
+        makeSurface(p[0], LocalDelta(p[0], p[1]), LocalDelta(p[0], p[4])), wFront);
+    const BpxShape fBack = MakeFace(
+        makeSurface(p[3], LocalDelta(p[3], p[7]), LocalDelta(p[3], p[2])), wBack);
+    const BpxShape fLeft = MakeFace(
+        makeSurface(p[0], LocalDelta(p[0], p[4]), LocalDelta(p[0], p[3])), wLeft);
+    const BpxShape fRight = MakeFace(
+        makeSurface(p[1], LocalDelta(p[1], p[2]), LocalDelta(p[1], p[5])), wRight);
 
     // 5) Shell
-    const BpxShape shell = BpxShellMaker(
-        {fBottom, fTop, fFront, fBack, fLeft, fRight}).Shape();
+    const BpxShape shell = MakeShell(
+        {fBottom, fTop, fFront, fBack, fLeft, fRight});
 
     // 6) Solid
-    const BpxShape solid = BpxSolidMaker(shell).Shape();
+    const BpxShape solid = MakeSolid(shell);
 
     if (solid.IsNull())
     {
@@ -124,12 +134,12 @@ int main()
         return 1;
     }
 
-    BpxVisualShape visual(solid, 16, 0.1);
+    BpxVShape visual(solid, 16, 0.1);
     std::printf(
         "Bottom-up cube %.0f x %.0f x %.0f: vertices=%zu, edges=12, wires=6, faces=6, "
         "triangles=%zu, lines=%zu, points=%zu\n",
         dx, dy, dz, vertex.size(),
-        visual.Mesh.TriangleCount(),
+        visual.Mesh().TriangleCount(),
         visual.LineVertexCount(),
         visual.PointVertexCount());
 

@@ -12,6 +12,10 @@
 #include "BpxSTEPOptions.h"
 
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPWriter
 {
@@ -29,4 +33,5 @@ private:
     BpxSTEPLog m_Log;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_WRITER_H_INCLUDED

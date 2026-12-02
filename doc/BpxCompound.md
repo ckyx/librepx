@@ -3,7 +3,7 @@
 - 类型化句柄 `src/Bpx/Shape/BpxCompound.h`
 - 数据实体 `src/Bpx/Topology/BpxTpCompound.h` / `.cpp`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxMakers.cpp`、`Tests/test_BpxVisualShape.cpp`
+- 测试 `Tests/test_BpxVShape.cpp`（构造走 `BpxMakeCompound`）
 
 ## 职责
 
@@ -39,17 +39,17 @@
 
 ## 创建方式
 
-`BpxCompoundMaker(shapes)`：为复合体新建一个图，把 `BpxShape` 列表逐个转成
+`BpxBpxMakeCompound(shapes)`：为复合体新建一个图，把 `BpxShape` 列表逐个转成
 `BpxHandle<BpxTpShape>` 后加入。列表为空时返回 `EmptyShape`；元素为空时抛
 `std::invalid_argument`。
 
 ## 用法
 
 ```cpp
-BpxVertexMaker vertex(BpxPoint3d(0.0, 0.0, 0.0));
-BpxEdgeMaker edge(BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(10.0, 0.0, 0.0));
+BpxTpStorage::CreateVertex vertex(BpxPoint3d(0.0, 0.0, 0.0));
+BpxTpStorage::CreateEdge edge(BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(10.0, 0.0, 0.0));
 
-BpxCompoundMaker maker({vertex.Shape(), edge.Shape()});
+BpxBpxMakeCompound maker({vertex.Shape(), edge.Shape()});
 BpxResult<BpxShape> result = maker.Make();
 
 if (result.IsOk())
@@ -65,5 +65,5 @@ if (result.IsOk())
 
 ## 可视化
 
-`BpxVisualShape` 逐个收集子形状的折线、端点与三角网格并合并，包围盒取并集；
+`BpxVShape` 逐个收集子形状的折线、端点与三角网格并合并，包围盒取并集；
 自引用子形状会被跳过，避免无限递归。

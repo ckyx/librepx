@@ -12,6 +12,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -64,20 +68,20 @@ void AppendWireSamples(
 }
 }  // namespace
 
-BpxProfileLoops BpxExtractProfileLoops(
+BpxProfileLoops BpxProfilePlaneAlgo::ExtractLoops(
     const BpxShape& profile,
     double tolerance)
 {
     if (profile.IsNull() || profile.Get() == nullptr)
     {
         throw std::invalid_argument(
-            "BpxExtractProfileLoops: profile is null");
+            "BpxExtractProfileLoopsAlgo: profile is null");
     }
 
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
     {
         throw std::invalid_argument(
-            "BpxExtractProfileLoops: tolerance must be positive");
+            "BpxExtractProfileLoopsAlgo: tolerance must be positive");
     }
 
     BpxProfileLoops loops;
@@ -87,21 +91,21 @@ BpxProfileLoops BpxExtractProfileLoops(
         const BpxTpWire& wire = static_cast<const BpxTpWire&>(
             *profile.Get());
         loops.Outer = &RequireClosedWire(
-            wire, "BpxExtractProfileLoops");
+            wire, "BpxExtractProfileLoopsAlgo");
         return loops;
     }
 
     if (profile.ShapeType() != BpxShapeType::Face)
     {
         throw std::invalid_argument(
-            "BpxExtractProfileLoops: profile must be a Wire or Face");
+            "BpxExtractProfileLoopsAlgo: profile must be a Wire or Face");
     }
 
     const BpxTpFace& face = static_cast<const BpxTpFace&>(
         *profile.Get());
 
     loops.Outer = &RequireClosedWire(
-        face.OuterWire(), "BpxExtractProfileLoops: outer wire");
+        face.OuterWire(), "BpxExtractProfileLoopsAlgo: outer wire");
 
     loops.Inner.reserve(face.InnerWireCount());
 
@@ -109,18 +113,18 @@ BpxProfileLoops BpxExtractProfileLoops(
     {
         loops.Inner.push_back(&RequireClosedWire(
             face.GetInnerWire(i),
-            "BpxExtractProfileLoops: inner wire"));
+            "BpxExtractProfileLoopsAlgo: inner wire"));
     }
 
     return loops;
 }
 
-BpxProfilePlane BpxAnalyzePlanarProfile(
+BpxProfilePlane BpxProfilePlaneAlgo::AnalyzePlanar(
     const BpxShape& profile,
     double tolerance)
 {
     const BpxProfileLoops loops =
-        BpxExtractProfileLoops(profile, tolerance);
+        BpxProfilePlaneAlgo::ExtractLoops(profile, tolerance);
 
     std::vector<BpxPoint3d> samples;
     AppendWireSamples(*loops.Outer, samples);
@@ -133,15 +137,15 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
     if (samples.empty())
     {
         throw std::invalid_argument(
-            "BpxAnalyzePlanarProfile: profile has no samples");
+            "BpxAnalyzePlanarProfileAlgo: profile has no samples");
     }
 
     for (const BpxPoint3d& sample : samples)
     {
-        if (!BpxMath::IsFinite(sample))
+        if (!BpxNsMath::IsFinite(sample))
         {
             throw std::invalid_argument(
-                "BpxAnalyzePlanarProfile: profile contains non-finite points");
+                "BpxAnalyzePlanarProfileAlgo: profile contains non-finite points");
         }
     }
 
@@ -159,7 +163,7 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
 
     for (const BpxPoint3d& sample : samples)
     {
-        const BpxVector3d delta = BpxMath::VectorBetween(
+        const BpxVector3d delta = BpxNsMath::VectorBetween(
             result.Origin, sample);
         const double distance = delta.Length();
 
@@ -173,7 +177,7 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
     if (maxDistance <= tolerance)
     {
         throw std::invalid_argument(
-            "BpxAnalyzePlanarProfile: profile is degenerate");
+            "BpxAnalyzePlanarProfileAlgo: profile is degenerate");
     }
 
     const BpxVector3d uDirection = uSeed.Normalized();
@@ -184,7 +188,7 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
 
     for (const BpxPoint3d& sample : samples)
     {
-        const BpxVector3d delta = BpxMath::VectorBetween(
+        const BpxVector3d delta = BpxNsMath::VectorBetween(
             result.Origin, sample);
         const double distance = delta.Length();
 
@@ -208,7 +212,7 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
     if (bestSine <= kMinimumDirectionSine)
     {
         throw std::invalid_argument(
-            "BpxAnalyzePlanarProfile: profile is collinear");
+            "BpxAnalyzePlanarProfileAlgo: profile is collinear");
     }
 
     result.Normal = normal.Normalized();
@@ -218,19 +222,20 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
 
     for (const BpxPoint3d& sample : samples)
     {
-        const BpxVector3d delta = BpxMath::VectorBetween(
+        const BpxVector3d delta = BpxNsMath::VectorBetween(
             result.Origin, sample);
         const double deviation = std::abs(
-            BpxMath::Dot(delta, result.Normal));
+            BpxNsMath::Dot(delta, result.Normal));
         result.MaxDeviation = std::max(result.MaxDeviation, deviation);
 
         if (deviation > tolerance)
         {
             throw std::invalid_argument(
-                "BpxAnalyzePlanarProfile: profile is not planar");
+                "BpxAnalyzePlanarProfileAlgo: profile is not planar");
         }
     }
 
     return result;
 }
+}  // namespace BpxNsAlgorithms
 

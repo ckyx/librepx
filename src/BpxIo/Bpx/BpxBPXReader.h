@@ -14,6 +14,10 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxBPXReader
 {
@@ -33,4 +37,5 @@ private:
     BpxBPXLog m_Log;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_BPX_READER_H_INCLUDED

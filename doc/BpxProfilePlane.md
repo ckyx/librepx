@@ -20,10 +20,10 @@ struct BpxProfilePlane {
     double MaxDeviation;
 };
 
-BpxProfileLoops BpxExtractProfileLoops(
+BpxProfileLoops BpxProfilePlaneAlgo::ExtractLoops(
     const BpxShape& profile, double tolerance = 1e-7);
 
-BpxProfilePlane BpxAnalyzePlanarProfile(
+BpxProfilePlane BpxProfilePlaneAlgo::AnalyzePlanar(
     const BpxShape& profile, double tolerance = 1e-7);
 ```
 
@@ -38,6 +38,6 @@ BpxProfilePlane BpxAnalyzePlanarProfile(
 
 ## 使用方
 
-`BpxExtruder` 用它取得外环/内环与平面坐标系；端盖用同一组 `U/V` 建
+`BpxMakeExtrusion` 用它取得外环/内环与平面坐标系；端盖用同一组 `U/V` 建
 `BpxPlaneSurface`，顶面原点整体平移。
 

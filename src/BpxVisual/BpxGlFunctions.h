@@ -10,7 +10,7 @@
  *   不包含任何 GL 头文件，避免 GL 宏与第三方库互相污染。
  *
  *   本文件刻意不引入 GL 头文件：
- *   - 类型别名与常量都在 bpxgl 命名空间内，与真实 GL 头文件不冲突；
+ *   - 类型别名与常量都在 BpxNsVisual 命名空间内，与真实 GL 头文件不冲突；
  *   - 缺少某个入口点时给出名称明确的错误，而不是运行期静默空指针。
  *
  * @par 线程安全
@@ -21,8 +21,9 @@
 
 #include <cstddef>
 #include <string>
+#include "BpxNs.h"
 
-namespace bpxgl
+namespace BpxNsVisual
 {
 
 // ----------------------------------------------------------------- GL 类型
@@ -66,6 +67,9 @@ constexpr GlEnum GL_VENDOR            = 0x1F00;
 constexpr GlEnum GL_RENDERER          = 0x1F01;
 constexpr GlEnum GL_VERSION           = 0x1F02;
 constexpr GlEnum GL_PROGRAM_POINT_SIZE = 0x8642;
+constexpr GlEnum GL_FRONT_AND_BACK     = 0x0408;
+constexpr GlEnum GL_LINE              = 0x1B01;
+constexpr GlEnum GL_FILL              = 0x1B02;
 
 /**
  * @brief 现代 GL 入口点函数表
@@ -85,6 +89,7 @@ struct GlFunctions
     void (*DepthFunc)(GlEnum func) = nullptr;
     void (*CullFace)(GlEnum mode) = nullptr;
     void (*PolygonOffset)(GlFloat factor, GlFloat units) = nullptr;
+    void (*PolygonMode)(GlEnum face, GlEnum mode) = nullptr;
 
     void (*GenVertexArrays)(GlSizei n, GlUint* arrays) = nullptr;
     void (*BindVertexArray)(GlUint array) = nullptr;
@@ -135,6 +140,5 @@ struct GlFunctions
     bool Load(void* (*getProcAddress)(const char*), std::string& error);
 };
 
-}  // namespace bpxgl
-
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_GLFUNCTIONS_H_INCLUDED

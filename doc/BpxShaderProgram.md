@@ -15,10 +15,10 @@
 
 | 成员 | 说明 |
 | --- | --- |
-| `BpxShaderProgram(const bpxgl::GlFunctions& gl, const std::string& vertexSource, const std::string& fragmentSource)` | 编译并链接，失败抛 `std::runtime_error` |
+| `BpxShaderProgram(const BpxNsVisual::GlFunctions& gl, const std::string& vertexSource, const std::string& fragmentSource)` | 编译并链接，失败抛 `std::runtime_error` |
 | `void Use() const` | 设为当前程序 |
-| `bpxgl::GlUint Id() const noexcept` | 底层 program 句柄 |
-| `bpxgl::GlInt UniformLocation(const std::string& name) const` | 查询位置，结果缓存，找不到返回 -1 |
+| `BpxNsVisual::GlUint Id() const noexcept` | 底层 program 句柄 |
+| `BpxNsVisual::GlInt UniformLocation(const std::string& name) const` | 查询位置，结果缓存，找不到返回 -1 |
 | `void SetMatrix4(const std::string& name, const BpxMat4& value) const` | 设置 4x4 矩阵 |
 | `void SetVec3(const std::string& name, float x, float y, float z) const` | 设置三分量 |
 | `void SetFloat(const std::string& name, float value) const` | 设置标量 |
@@ -91,6 +91,6 @@ program.SetFloat("uPointSize", 7.0f);
 
 ## 相关类型
 
-- `bpxgl::GlFunctions`：函数表来源
+- `BpxNsVisual::GlFunctions`：函数表来源
 - `BpxMat4`：`SetMatrix4` 的参数类型，列主序无需转置
 - `BpxViewer`：实际的唯一使用者

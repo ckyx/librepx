@@ -11,6 +11,10 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPContext
 {
@@ -38,4 +42,5 @@ private:
     std::unordered_map<BpxId, BpxSTEPEntity> m_Entities;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_CONTEXT_H_INCLUDED

@@ -24,13 +24,17 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 /// 创建上下文时的参数集合
 struct BpxGlContextOptions
 {
     int Width         = 1280;                     ///< 窗口宽度，单位像素
     int Height        = 800;                      ///< 窗口高度，单位像素
-    std::string Title = "librepx GLViewer";       ///< 窗口标题
+    std::string Title = "BPX Shape Viewer";       ///< 窗口标题
     int MajorVersion  = 3;                        ///< 请求的 GL 主版本
     int MinorVersion  = 3;                        ///< 请求的 GL 次版本
     int SampleCount   = 4;                        ///< 多重采样数，0 表示关闭
@@ -83,11 +87,17 @@ public:
     /// 绘制区高度，单位像素，已考虑高分屏缩放
     int FramebufferHeight() const;
 
+    /// 窗口逻辑宽度，单位像素；光标坐标以该尺寸为基准
+    int WindowWidth() const;
+
+    /// 窗口逻辑高度，单位像素
+    int WindowHeight() const;
+
     /// 显式设为当前上下文，多窗口场景下使用
     void MakeCurrent();
 
     /// 现代 GL 入口点函数表，加载成功后才可调用
-    const bpxgl::GlFunctions& Functions() const;
+    const BpxNsVisual::GlFunctions& Functions() const;
 
     /// 驱动与版本信息，格式为厂商 / 渲染器 / 版本，用于日志与排障
     std::string DriverInfo() const;
@@ -102,4 +112,5 @@ private:
     std::unique_ptr<Impl> m_Impl;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_CONTEXT_H_INCLUDED

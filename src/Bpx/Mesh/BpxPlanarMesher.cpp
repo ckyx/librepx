@@ -1,8 +1,7 @@
-﻿#include "BpxPlanarMesher.h"
+#include "BpxPlanarMesher.h"
 
 #include "BpxMeshDomain.h"
-#include "BpxMeshPredicates.h"
-#include "BpxMeshTriangulate.h"
+#include "BpxTriangulationOps.h"
 #include "BpxSurface3d.h"
 #include "BpxTpFace.h"
 
@@ -12,12 +11,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "BpxNs.h"
 
-namespace bpx::mesh
+namespace BpxNsMesh
 {
-using detail::FaceData;
-using detail::Point2d;
-using detail::RingData;
+
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::Point2d;
+using BpxNsMeshDetail::RingData;
 
 double BpxPlanarMesher::Cross2(const Point2d& a,
                                const Point2d& b,
@@ -54,8 +55,8 @@ bool BpxPlanarMesher::IsPlanarRefinePointAcceptable(
     double eps,
     double margin) const
 {
-    return detail::PointInsideRegion(outerUv, holeRings, u, v, eps) &&
-           detail::DistanceToPolylines(allRings, u, v) > margin;
+    return BpxNsMeshDetail::PointInsideRegion(outerUv, holeRings, u, v, eps) &&
+           BpxNsMeshDetail::DistanceToPolylines(allRings, u, v) > margin;
 }
 
 void BpxPlanarMesher::RegisterPlaneUv(const std::vector<Point2d>& points,
@@ -66,6 +67,290 @@ void BpxPlanarMesher::RegisterPlaneUv(const std::vector<Point2d>& points,
         if (point.source < data.NodeUV.size())
             data.NodeUV[point.source] = point;
     }
+}
+
+namespace
+{
+constexpr double kPi = 3.141592653589793238462643383279502884;
+
+/// 把环点拟合到圆：返回圆心与平均半径；圆度偏差超过容差就判"不是标准圆"。
+bool FitCircleToRing(const std::vector<Point2d>& ring,
+                     Point2d& center,
+                     double& radius)
+{
+    if (ring.size() < 8)
+        return false;
+
+    double cx = 0.0;
+    double cy = 0.0;
+
+    for (const Point2d& point : ring)
+    {
+        cx += point.x;
+        cy += point.y;
+    }
+
+    cx /= static_cast<double>(ring.size());
+    cy /= static_cast<double>(ring.size());
+
+    double mean = 0.0;
+
+    for (const Point2d& point : ring)
+        mean += std::hypot(point.x - cx, point.y - cy);
+
+    mean /= static_cast<double>(ring.size());
+
+    if (!(mean > 0.0))
+        return false;
+
+    double worst = 0.0;
+
+    for (const Point2d& point : ring)
+        worst = std::max(worst,
+                         std::abs(std::hypot(point.x - cx, point.y - cy) - mean));
+
+    if (worst > 0.06 * mean)
+        return false;
+
+    center.x = cx;
+    center.y = cy;
+    center.source = 0;
+    radius = mean;
+    return true;
+}
+
+/// 环点按绕圆心角度排序，并给出从首点起单调递增的角度参数（尾部补 2π）
+void AngularOrder(const std::vector<Point2d>& ring,
+                  const Point2d& center,
+                  std::vector<std::size_t>& order,
+                  std::vector<double>& parameter)
+{
+    struct Item
+    {
+        double angle = 0.0;
+        std::size_t index = 0;
+    };
+
+    std::vector<Item> items;
+    items.reserve(ring.size());
+
+    for (std::size_t i = 0; i < ring.size(); ++i)
+        items.push_back(Item{std::atan2(ring[i].y - center.y,
+                                        ring[i].x - center.x),
+                             i});
+
+    std::sort(items.begin(), items.end(),
+              [](const Item& a, const Item& b)
+              { return a.angle < b.angle; });
+
+    order.clear();
+    parameter.assign(items.size() + 1, 0.0);
+
+    for (std::size_t i = 0; i < items.size(); ++i)
+    {
+        order.push_back(items[i].index);
+
+        if (i == 0)
+            continue;
+
+        double step = items[i].angle - items[i - 1].angle;
+
+        if (step < 0.0)
+            step += 2.0 * kPi;
+
+        parameter[i] = parameter[i - 1] + step;
+    }
+
+    // 环是闭合的：最后一段回到首点，补足整圈
+    const double closing = items.front().angle + 2.0 * kPi - items.back().angle;
+    parameter[items.size()] = parameter[items.size() - 1] + closing;
+}
+}  // namespace
+
+bool BpxPlanarMesher::BuildRadialPatch(const BpxSurface3d& surface,
+                                      const RingData& outer,
+                                      const std::vector<RingData>& holes,
+                                      FaceData& data,
+                                      const BpxVector3d& normal,
+                                      double lengthEps,
+                                      double areaEps) const
+{
+    // 失败必须原样还原：后面还要落回耳切，残留节点会让 merged 的 source 全部错位
+    const std::size_t nodeMark = data.Mesh.Nodes().size();
+    const std::size_t uvMark = data.NodeUV.size();
+    const std::size_t triMark = data.Mesh.Triangles().size();
+
+    const auto Rollback = [&]()
+    {
+        data.Mesh.Nodes().resize(nodeMark);
+        data.NodeUV.resize(uvMark);
+        data.Mesh.Triangles().resize(triMark);
+
+        if (std::getenv("BPX_MESH_TRACE_UV") != nullptr)
+            std::fprintf(stderr, "[radial] rollback holes=%zu\n", holes.size());
+
+        return false;
+    };
+
+    // 圆盘：从圆心向四周扇形放射。耳切在圆上一样只出 30 个三角形，但全是
+    // 贴着某一个边界顶点拉出来的细长条；放射扇形的三角形等边、法向一致。
+    if (holes.empty())
+    {
+        Point2d center;
+        double radius = 0.0;
+
+        if (!FitCircleToRing(outer.UV, center, radius))
+            return false;
+
+        for (const Point2d& point : outer.UV)
+        {
+            if (std::hypot(point.x - center.x, point.y - center.y) <=
+                lengthEps)
+                return false;
+        }
+
+        const std::uint32_t centerNode =
+            static_cast<std::uint32_t>(data.Mesh.Nodes().size());
+
+        data.Mesh.Nodes().push_back(
+            BpxMeshNode(surface.Value(center.x, center.y)));
+        data.NodeUV.push_back(Point2d{center.x, center.y, centerNode});
+
+        const std::size_t count = outer.UV.size();
+
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const std::uint32_t a = outer.UV[i].source;
+            const std::uint32_t b = outer.UV[(i + 1) % count].source;
+
+            m_TopologyOps.AppendTriangle(data.Mesh, centerNode, a, b, normal);
+        }
+
+        // 每个环段都必须真的连上圆心：跳过任何一段都说明这圈不是简单圆
+        if (data.Mesh.Triangles().size() != triMark + count)
+            return Rollback();
+
+        return true;
+    }
+
+    // 圆环：内外两条圆环按角度逐段对接，径向骨架自己就是三角形的边，
+    // 不再需要"桥接边 + 耳切"那种一个顶点拉满一圈的喇叭口。
+    if (holes.size() != 1)
+        return false;
+
+    Point2d outerCenter;
+    Point2d holeCenter;
+    double outerRadius = 0.0;
+    double holeRadius = 0.0;
+
+    if (!FitCircleToRing(outer.UV, outerCenter, outerRadius))
+        return false;
+
+    if (!FitCircleToRing(holes.front().UV, holeCenter, holeRadius))
+        return false;
+
+    if (!(holeRadius < outerRadius))
+        return false;
+
+    // 偏心过大说明是"外圆包住偏置孔"，不是同心圆环
+    const double drift =
+        std::hypot(outerCenter.x - holeCenter.x, outerCenter.y - holeCenter.y);
+
+    if (drift > 0.3 * (outerRadius - holeRadius))
+        return false;
+
+    std::vector<std::size_t> outerOrder;
+    std::vector<std::size_t> holeOrder;
+    std::vector<double> outerAngle;
+    std::vector<double> holeAngle;
+
+    AngularOrder(outer.UV, outerCenter, outerOrder, outerAngle);
+    AngularOrder(holes.front().UV, holeCenter, holeOrder, holeAngle);
+
+    // 两条环的角度参数各自从 0 起，终点都补到整圈，方向一致后逐段推进
+    const std::size_t outerCount = outerOrder.size();
+    const std::size_t holeCount = holeOrder.size();
+    const auto OuterNode = [&](std::size_t k)
+    {
+        return outer.UV[outerOrder[k % outerCount]].source;
+    };
+    const auto HoleNode = [&](std::size_t k)
+    {
+        return holes.front().UV[holeOrder[k % holeCount]].source;
+    };
+
+    std::size_t i = 0;
+    std::size_t j = 0;
+
+    while (i < outerCount || j < holeCount)
+    {
+        const double nextOuter = i < outerCount ? outerAngle[i + 1] : 4.0 * kPi;
+        const double nextHole = j < holeCount ? holeAngle[j + 1] : 4.0 * kPi;
+
+        bool advanceOuter = false;
+
+        if (i >= outerCount)
+            advanceOuter = false;
+        else if (j >= holeCount)
+            advanceOuter = true;
+        else
+            advanceOuter = nextOuter <= nextHole;
+
+        if (advanceOuter)
+        {
+            m_TopologyOps.AppendTriangle(data.Mesh, OuterNode(i),
+                                         OuterNode(i + 1), HoleNode(j), normal);
+            ++i;
+        }
+        else
+        {
+            m_TopologyOps.AppendTriangle(data.Mesh, OuterNode(i), HoleNode(j),
+                                         HoleNode(j + 1), normal);
+            ++j;
+        }
+    }
+
+    if (data.Mesh.Triangles().empty())
+        return Rollback();
+
+    // 内外环节点必须全部被用到（漏点会在边界上留下缺口）
+    for (std::size_t k = 0; k < outerCount; ++k)
+    {
+        const std::uint32_t node = OuterNode(k);
+        bool used = false;
+
+        for (const BpxMeshTriangle& triangle : data.Mesh.Triangles())
+        {
+            if (triangle.A == node || triangle.B == node || triangle.C == node)
+            {
+                used = true;
+                break;
+            }
+        }
+
+        if (!used)
+            return Rollback();
+    }
+
+    for (std::size_t k = 0; k < holeCount; ++k)
+    {
+        const std::uint32_t node = HoleNode(k);
+        bool used = false;
+
+        for (const BpxMeshTriangle& triangle : data.Mesh.Triangles())
+        {
+            if (triangle.A == node || triangle.B == node || triangle.C == node)
+            {
+                used = true;
+                break;
+            }
+        }
+
+        if (!used)
+            return Rollback();
+    }
+
+    return true;
 }
 
 bool BpxPlanarMesher::BuildPlanar(const BpxTpFace& face,
@@ -101,9 +386,9 @@ bool BpxPlanarMesher::BuildPlanar(const BpxTpFace& face,
         return false;
     }
 
-    const double scale = std::max(detail::RingScale(outer.UV), 1.0);
-    const double lengthEps = detail::LengthEpsilon(scale);
-    const double areaEps = detail::AreaEpsilon(scale);
+    const double scale = std::max(BpxNsMeshDetail::RingScale(outer.UV), 1.0);
+    const double lengthEps = BpxNsMeshDetail::LengthEpsilon(scale);
+    const double areaEps = BpxNsMeshDetail::AreaEpsilon(scale);
 
     std::vector<Point2d> outerPoints = outer.UV;
     std::vector<std::vector<Point2d>> holePoints;
@@ -115,7 +400,27 @@ bool BpxPlanarMesher::BuildPlanar(const BpxTpFace& face,
     std::vector<std::uint32_t> indices;
     std::vector<Point2d> merged;
 
-    status = detail::TriangulateRegion2d(outerPoints, holePoints,
+    // 标准圆盘/圆环先走放射三角化：圆心扇形、内外环按角度对接。不成（环不圆、
+    // 偏心过大、有节点没用上）就老老实实回到耳切，输出与之前一致。
+    if (BuildRadialPatch(surface, outer, holes, data, target, lengthEps,
+                         areaEps))
+    {
+        if (data.Mesh.Triangles().empty())
+        {
+            status = BpxMeshStatus::Empty;
+            return false;
+        }
+
+        m_LastPath = holes.empty() ? "planar-radial" : "planar-hole-radial";
+        data.Mesh.Normals().assign(data.Mesh.Nodes().size(),
+                                   BpxMeshNormal(target));
+        status = BpxMeshStatus::Ok;
+        return true;
+    }
+
+    m_LastPath = holes.empty() ? "planar-earclip" : "planar-earclip-holes";
+
+    status = BpxNsMeshDetail::TriangulateRegion2d(outerPoints, holePoints,
                                          lengthEps, areaEps,
                                          indices, &merged);
 
@@ -330,142 +635,6 @@ bool BpxPlanarMesher::InsertInteriorPoint(FaceData& data,
  * 耳切在薄壁上会留下细长扇形；补点后孔周形成更稳定的过渡单元，同时
  * 边界节点与共享边分段保持不变（插点只发生在域内部）。
  */
-void BpxPlanarMesher::RefinePlanarHoles(FaceData& data,
-                                        const BpxSurface3d& surface,
-                                        const RingData& outer,
-                                        const std::vector<RingData>& holes) const
-{
-    if (holes.empty())
-        return;
-
-    const double scale = std::max(detail::RingScale(outer.UV), 1.0);
-    const double eps = std::max(1e-12, scale * 1e-9);
-    const double margin = std::max(1e-9, scale * 1e-3);
-    const double areaEps = std::max(1e-16, scale * scale * 1e-14);
-
-    std::vector<std::vector<Point2d>> holeRings;
-    holeRings.reserve(holes.size());
-
-    std::vector<std::vector<Point2d>> allRings;
-    allRings.push_back(outer.UV);
-
-    for (const RingData& hole : holes)
-    {
-        holeRings.push_back(hole.UV);
-        allRings.push_back(hole.UV);
-    }
-
-    Point2d faceCenter{0.0, 0.0, 0};
-    for (const Point2d& point : outer.UV)
-    {
-        faceCenter.x += point.x;
-        faceCenter.y += point.y;
-    }
-
-    if (!outer.UV.empty())
-    {
-        faceCenter.x /= static_cast<double>(outer.UV.size());
-        faceCenter.y /= static_cast<double>(outer.UV.size());
-    }
-
-    for (const RingData& hole : holes)
-    {
-        if (hole.UV.empty())
-            continue;
-
-        Point2d center{0.0, 0.0, 0};
-        for (const Point2d& point : hole.UV)
-        {
-            center.x += point.x;
-            center.y += point.y;
-        }
-        center.x /= static_cast<double>(hole.UV.size());
-        center.y /= static_cast<double>(hole.UV.size());
-
-        bool inserted = false;
-
-        // 1) 沿"孔心 → 面心"方向离开孔口
-        for (int step = 2; step <= 100 && !inserted; ++step)
-        {
-            const double t = static_cast<double>(step) * 0.02;
-            const double u = center.x + (faceCenter.x - center.x) * t;
-            const double v = center.y + (faceCenter.y - center.y) * t;
-
-            if (IsPlanarRefinePointAcceptable(outer.UV, holeRings, allRings, u, v, eps,
-                                      margin))
-            {
-                inserted = InsertInteriorPoint(
-                    data, surface, Point2d{u, v, 0}, areaEps, eps);
-            }
-        }
-
-        // 2) 径向兜底：从孔心四周找材料区
-        for (int radiusIndex = 1; radiusIndex <= 12 && !inserted; ++radiusIndex)
-        {
-            const double radius =
-                scale * 0.1 * static_cast<double>(radiusIndex);
-
-            for (int direction = 0; direction < 32 && !inserted; ++direction)
-            {
-                const double angle =
-                    2.0 * 3.14159265358979323846 *
-                    static_cast<double>(direction) / 32.0;
-                const double u = center.x + radius * std::cos(angle);
-                const double v = center.y + radius * std::sin(angle);
-
-                if (IsPlanarRefinePointAcceptable(outer.UV, holeRings, allRings, u, v, eps,
-                                      margin))
-                {
-                    inserted = InsertInteriorPoint(
-                        data, surface, Point2d{u, v, 0}, areaEps, eps);
-                }
-            }
-        }
-    }
-
-    // 3) 面内一个稳定点：面心优先，否则取最大三角形的质心
-    if (IsPlanarRefinePointAcceptable(outer.UV, holeRings, allRings,
-                                      faceCenter.x, faceCenter.y, eps, margin))
-    {
-        if (InsertInteriorPoint(data, surface, faceCenter, areaEps, eps))
-            return;
-    }
-
-    std::size_t largest = data.Mesh.Triangles().size();
-    double largestArea = 0.0;
-
-    for (std::size_t t = 0; t < data.Mesh.Triangles().size(); ++t)
-    {
-        const BpxMeshTriangle& triangle = data.Mesh.Triangles()[t];
-        const double area = std::abs(Cross2(data.NodeUV[triangle.A],
-                                                    data.NodeUV[triangle.B],
-                                                    data.NodeUV[triangle.C]));
-
-        if (area > largestArea)
-        {
-            largestArea = area;
-            largest = t;
-        }
-    }
-
-    if (largest < data.Mesh.Triangles().size())
-    {
-        const BpxMeshTriangle& triangle = data.Mesh.Triangles()[largest];
-        const Point2d& a = data.NodeUV[triangle.A];
-        const Point2d& b = data.NodeUV[triangle.B];
-        const Point2d& c = data.NodeUV[triangle.C];
-
-        const Point2d centroid{(a.x + b.x + c.x) / 3.0,
-                               (a.y + b.y + c.y) / 3.0, 0};
-
-        if (IsPlanarRefinePointAcceptable(outer.UV, holeRings, allRings,
-                                          centroid.x, centroid.y, eps, margin))
-        {
-            InsertInteriorPoint(data, surface, centroid, areaEps, eps);
-        }
-    }
-}
-
 /**
  * @brief 边界环是否关于面心星形（决定平面片能否直接做"圆心辐射"扇形）
  *
@@ -732,8 +901,8 @@ bool BpxPlanarMesher::BuildPlanarProjectedMesh(
     }
 
     const double scale = std::max(diagonal, 1.0);
-    const double lengthEps = detail::LengthEpsilon(scale);
-    const double areaEps = detail::AreaEpsilon(scale);
+    const double lengthEps = BpxNsMeshDetail::LengthEpsilon(scale);
+    const double areaEps = BpxNsMeshDetail::AreaEpsilon(scale);
 
     std::vector<std::uint32_t> indices;
     std::vector<Point2d> merged;
@@ -771,7 +940,7 @@ bool BpxPlanarMesher::BuildPlanarProjectedMesh(
     }
     else
     {
-        if (detail::TriangulateRegion2d(outerPoints, holePoints, lengthEps,
+        if (BpxNsMeshDetail::TriangulateRegion2d(outerPoints, holePoints, lengthEps,
                                         areaEps, indices, &merged) !=
             BpxMeshStatus::Ok)
         {
@@ -833,4 +1002,263 @@ bool BpxPlanarMesher::BuildPlanarProjectedMesh(
     status = BpxMeshStatus::Ok;
     return true;
 }
-}  // namespace bpx::mesh
+
+// ---- 栅格三角网局部质量优化（原 BpxLatticeQualityOps.cpp）----
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::Point2d;
+
+double BpxLatticeQualityOps::TriangleMinAngleDeg(const Point2d& a,
+                                                 const Point2d& b,
+                                                 const Point2d& c) const
+{
+    const auto Angle = [](const Point2d& o, const Point2d& p,
+                          const Point2d& q)
+    {
+        const double ax = p.x - o.x;
+        const double ay = p.y - o.y;
+        const double bx = q.x - o.x;
+        const double by = q.y - o.y;
+
+        const double la = std::hypot(ax, ay);
+        const double lb = std::hypot(bx, by);
+
+        if (!(la > 0.0) || !(lb > 0.0))
+            return 0.0;
+
+        double cosine = (ax * bx + ay * by) / (la * lb);
+        cosine = std::max(-1.0, std::min(1.0, cosine));
+
+        return std::acos(cosine) * 180.0 / 3.14159265358979323846;
+    };
+
+    return std::min({Angle(a, b, c), Angle(b, c, a), Angle(c, a, b)});
+}
+
+bool BpxLatticeQualityOps::OrientedOpposite(
+    const std::array<std::uint32_t, 3>& triangle,
+    std::uint32_t from,
+    std::uint32_t to,
+    std::uint32_t& opposite) const
+{
+    for (int k = 0; k < 3; ++k)
+    {
+        if (triangle[k] == from && triangle[(k + 1) % 3] == to)
+        {
+            opposite = triangle[(k + 2) % 3];
+            return true;
+        }
+    }
+
+    return false;
+}
+
+std::vector<BpxLatticeQualityOps::FlipSeed>
+BpxLatticeQualityOps::CollectFlipSeeds(
+    const std::vector<std::array<std::uint32_t, 3>>& tris) const
+{
+    std::unordered_map<std::uint64_t, std::size_t> first;
+    std::unordered_map<std::uint64_t, std::size_t> second;
+    first.reserve(tris.size() * 3);
+    second.reserve(tris.size());
+
+    for (std::size_t t = 0; t < tris.size(); ++t)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            const std::uint64_t key =
+                m_Keys.UndirectedEdge(tris[t][k], tris[t][(k + 1) % 3]);
+
+            if (!first.emplace(key, t).second)
+                second.emplace(key, t);
+        }
+    }
+
+    std::vector<FlipSeed> seeds;
+
+    for (const auto& entry : first)
+    {
+        const auto other = second.find(entry.first);
+
+        if (other == second.end())
+            continue;
+
+        const std::size_t t1 = entry.second;
+        const std::size_t t2 = other->second;
+
+        if (t1 >= tris.size() || t2 >= tris.size() || t1 == t2)
+            continue;
+
+        const std::uint32_t low =
+            static_cast<std::uint32_t>(entry.first >> 32);
+        const std::uint32_t high =
+            static_cast<std::uint32_t>(entry.first & 0xffffffffu);
+
+        FlipSeed seed;
+        seed.T1 = t1;
+        seed.T2 = t2;
+
+        if (OrientedOpposite(tris[t1], low, high, seed.A))
+        {
+            seed.U = low;
+            seed.V = high;
+        }
+        else if (OrientedOpposite(tris[t1], high, low, seed.A))
+        {
+            seed.U = high;
+            seed.V = low;
+        }
+        else
+        {
+            continue;
+        }
+
+        if (!OrientedOpposite(tris[t2], seed.V, seed.U, seed.B) ||
+            seed.A == seed.B)
+        {
+            continue;
+        }
+
+        seeds.push_back(seed);
+    }
+
+    return seeds;
+}
+
+std::size_t BpxLatticeQualityOps::DelaunayFlipLattice(
+    std::vector<std::array<std::uint32_t, 3>>& tris,
+    const std::vector<Point2d>& uvById,
+    double areaEps,
+    int maxPasses) const
+{
+    std::size_t flippedTotal = 0;
+
+    for (int pass = 0; pass < maxPasses; ++pass)
+    {
+        const std::vector<FlipSeed> seeds = CollectFlipSeeds(tris);
+        std::unordered_map<std::uint64_t, int> existing;
+        existing.reserve(tris.size() * 3);
+
+        for (const auto& triangle : tris)
+        {
+            for (int k = 0; k < 3; ++k)
+            {
+                ++existing[m_Keys.UndirectedEdge(
+                    triangle[k], triangle[(k + 1) % 3])];
+            }
+        }
+
+        std::vector<char> locked(tris.size(), 0);
+        bool flipped = false;
+
+        for (const FlipSeed& seed : seeds)
+        {
+            if (locked[seed.T1] != 0 || locked[seed.T2] != 0)
+                continue;
+
+            const Point2d& pu = uvById[seed.U];
+            const Point2d& pv = uvById[seed.V];
+            const Point2d& pa = uvById[seed.A];
+            const Point2d& pb = uvById[seed.B];
+
+            if (!(m_Geometry.SignedArea2D(pu, pb, pa) > 0.5 * areaEps) ||
+                !(m_Geometry.SignedArea2D(pv, pa, pb) > 0.5 * areaEps))
+            {
+                continue;
+            }
+
+            if (!(BpxNsMeshDetail::InCircle2d(pu, pv, pa, pb) > 0.0))
+                continue;
+
+            if (existing[m_Keys.UndirectedEdge(seed.A, seed.B)] != 0)
+                continue;
+
+            tris[seed.T1] = {seed.U, seed.B, seed.A};
+            tris[seed.T2] = {seed.V, seed.A, seed.B};
+            --existing[m_Keys.UndirectedEdge(seed.U, seed.V)];
+            existing[m_Keys.UndirectedEdge(seed.A, seed.B)] = 2;
+            locked[seed.T1] = 1;
+            locked[seed.T2] = 1;
+            flipped = true;
+            ++flippedTotal;
+        }
+
+        if (!flipped)
+            break;
+    }
+
+    return flippedTotal;
+}
+
+std::size_t BpxLatticeQualityOps::ImproveLatticeAngles(
+    std::vector<std::array<std::uint32_t, 3>>& tris,
+    const std::vector<Point2d>& uvById,
+    double areaEps,
+    int maxPasses) const
+{
+    std::size_t flippedTotal = 0;
+
+    for (int pass = 0; pass < maxPasses; ++pass)
+    {
+        const std::vector<FlipSeed> seeds = CollectFlipSeeds(tris);
+        std::unordered_map<std::uint64_t, int> existing;
+        existing.reserve(tris.size() * 3);
+
+        for (const auto& triangle : tris)
+        {
+            for (int k = 0; k < 3; ++k)
+            {
+                ++existing[m_Keys.UndirectedEdge(
+                    triangle[k], triangle[(k + 1) % 3])];
+            }
+        }
+
+        std::vector<char> locked(tris.size(), 0);
+        bool flipped = false;
+
+        for (const FlipSeed& seed : seeds)
+        {
+            if (locked[seed.T1] != 0 || locked[seed.T2] != 0)
+                continue;
+
+            const Point2d& pu = uvById[seed.U];
+            const Point2d& pv = uvById[seed.V];
+            const Point2d& pa = uvById[seed.A];
+            const Point2d& pb = uvById[seed.B];
+
+            if (!(m_Geometry.SignedArea2D(pu, pb, pa) > 0.5 * areaEps) ||
+                !(m_Geometry.SignedArea2D(pv, pa, pb) > 0.5 * areaEps))
+            {
+                continue;
+            }
+
+            if (existing[m_Keys.UndirectedEdge(seed.A, seed.B)] != 0)
+                continue;
+
+            const double before = std::min(
+                TriangleMinAngleDeg(pu, pv, pa),
+                TriangleMinAngleDeg(pv, pu, pb));
+            const double after = std::min(
+                TriangleMinAngleDeg(pu, pb, pa),
+                TriangleMinAngleDeg(pv, pa, pb));
+
+            if (!(after > before + 0.25))
+                continue;
+
+            tris[seed.T1] = {seed.U, seed.B, seed.A};
+            tris[seed.T2] = {seed.V, seed.A, seed.B};
+            --existing[m_Keys.UndirectedEdge(seed.U, seed.V)];
+            existing[m_Keys.UndirectedEdge(seed.A, seed.B)] = 2;
+            locked[seed.T1] = 1;
+            locked[seed.T2] = 1;
+            flipped = true;
+            ++flippedTotal;
+        }
+
+        if (!flipped)
+            break;
+    }
+
+    return flippedTotal;
+}
+}  // namespace BpxNsMesh
+

@@ -10,18 +10,33 @@
  */
 #include <gtest/gtest.h>
 
+#include "TestShapes.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxCylinderSurface.h"
-#include "BpxFaceMaker.h"
 #include "BpxIncrementalMesh.h"
 #include "BpxNurbsSurface.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
 #include "BpxShape.h"
+#include "BpxTypedShape.h"
 #include "BpxSphereSurface.h"
 #include "BpxSurface3d.h"
 #include "BpxTpWire.h"
 #include "BpxVector3d.h"
-#include "BpxWireMaker.h"
 
 #include <cmath>
 #include <utility>
@@ -33,28 +48,17 @@ constexpr double kPi = 3.141592653589793238462643383279502884;
 
 BpxShape MakeRectangleWire(double z)
 {
-    BpxWireMaker maker(
+    return MakeWire(
         {BpxPoint3d(0.0, 0.0, z),
          BpxPoint3d(10.0, 0.0, z),
          BpxPoint3d(10.0, 10.0, z),
          BpxPoint3d(0.0, 10.0, z)},
         true);
-
-    auto result = maker.Make();
-
-    EXPECT_TRUE(result.IsOk());
-
-    return result.IsOk() ? result.Value().Shape() : BpxShape();
 }
 
-BpxFace MakeFace(BpxHandle<BpxSurface3d> surface, const BpxShape& wire)
+BpxFace MakeSurfaceFace(BpxHandle<BpxSurface3d> surface, const BpxShape& wire)
 {
-    BpxFaceMaker maker(std::move(surface), wire);
-    auto result = maker.Make();
-
-    EXPECT_TRUE(result.IsOk());
-
-    return result.IsOk() ? result.Value() : BpxFace();
+    return BpxFace(MakeFace(std::move(surface), wire));
 }
 
 void ExpectFiniteNodes(const BpxFaceMesh& mesh)
@@ -90,7 +94,7 @@ TEST(IncrementalMeshFallback, NurbsFaceProducesUntrimmedGeometry)
     EXPECT_TRUE(tpWire.IsClosed());
     EXPECT_EQ(tpWire.CoEdgeCount(), 4u);
 
-    BpxFace face = MakeFace(surface, wire);
+    BpxFace face = MakeSurfaceFace(surface, wire);
 
     ASSERT_TRUE(face);
     EXPECT_TRUE(face->OuterWire().IsClosed());
@@ -117,7 +121,7 @@ TEST(IncrementalMeshFallback, SphereFallsBackAndCylinderStaysTrimmed)
         *static_cast<const BpxTpWire*>(sphereWire.Get());
     EXPECT_TRUE(sphereTpWire.IsClosed());
 
-    BpxFace sphereFace = MakeFace(sphere, sphereWire);
+    BpxFace sphereFace = MakeSurfaceFace(sphere, sphereWire);
 
     ASSERT_TRUE(sphereFace);
 
@@ -139,18 +143,16 @@ TEST(IncrementalMeshFallback, SphereFallsBackAndCylinderStaysTrimmed)
         2.0);
 
     // 圆柱边界取曲面上的参数矩形，走原有的 Project + 展开裁剪路径。
-    BpxWireMaker wireMaker(
+    BpxShape cylinderWire = MakeWire(
         {cylinder->Value(0.0, 0.0),
          cylinder->Value(kPi * 0.5, 0.0),
          cylinder->Value(kPi * 0.5, 1.0),
          cylinder->Value(0.0, 1.0)},
         true);
-    auto wireResult = wireMaker.Make();
 
-    ASSERT_TRUE(wireResult.IsOk());
+    ASSERT_FALSE(cylinderWire.IsNull());
 
-    BpxFace cylinderFace =
-        MakeFace(cylinder, wireResult.Value().Shape());
+    BpxFace cylinderFace = MakeSurfaceFace(cylinder, cylinderWire);
 
     ASSERT_TRUE(cylinderFace);
 
@@ -167,19 +169,17 @@ TEST(IncrementalMeshFallback, SphereFallsBackAndCylinderStaysTrimmed)
 
 TEST(IncrementalMeshFallback, PlaneRegressionKeepsTwoTrianglesAndOkStatus)
 {
-    BpxFaceMaker maker(
+    BpxFace face = BpxFace(MakePlanarFace(
         {BpxPoint3d(0.0, 0.0, 0.0),
          BpxPoint3d(10.0, 0.0, 0.0),
          BpxPoint3d(10.0, 10.0, 0.0),
-         BpxPoint3d(0.0, 10.0, 0.0)});
+         BpxPoint3d(0.0, 10.0, 0.0)}));
 
-    auto result = maker.Make();
-
-    ASSERT_TRUE(result.IsOk());
+    ASSERT_TRUE(face);
 
     BpxIncrementalMesh tessellator(0.1, 0.5);
 
-    ASSERT_TRUE(tessellator.PerformFace(*result.Value()));
+    ASSERT_TRUE(tessellator.PerformFace(*face));
 
     const BpxFaceMesh& mesh = tessellator.FaceMeshAt(0);
 
@@ -202,7 +202,7 @@ TEST(IncrementalMeshFallback, PlaneDeviationReportsFailureStatus)
         *static_cast<const BpxTpWire*>(wire.Get());
     EXPECT_TRUE(tpWire.IsClosed());
 
-    BpxFace face = MakeFace(plane, wire);
+    BpxFace face = MakeSurfaceFace(plane, wire);
 
     ASSERT_TRUE(face);
     EXPECT_TRUE(face->OuterWire().IsClosed());

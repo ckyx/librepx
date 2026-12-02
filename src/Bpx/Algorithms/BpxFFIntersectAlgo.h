@@ -29,8 +29,8 @@
  *   - 折线精度由线性容差与步长决定，默认步长取包围盒对角线的 1/64，两端
  *     相交处会少半个步长；需要闭合轮廓的场景应把 `MaxMarchSteps` 调大。
  */
-#ifndef BPX_ALGORITHMS_FFINTERSECTALGO_H_INCLUDED
-#define BPX_ALGORITHMS_FFINTERSECTALGO_H_INCLUDED
+#ifndef BPX_FF_INTERSECT_ALGO_H_INCLUDED
+#define BPX_FF_INTERSECT_ALGO_H_INCLUDED
 
 #include "BpxIntersectSupportAlgo.h"
 #include "BpxPoint3d.h"
@@ -38,6 +38,10 @@
 #include "BpxTolerance.h"
 
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 交线类型
@@ -191,4 +195,5 @@ public:
         const BpxFFIntersectOptions& options = BpxFFIntersectOptions());
 };
 
-#endif  // BPX_ALGORITHMS_FFINTERSECTALGO_H_INCLUDED
+}  // namespace BpxNsAlgorithms
+#endif  // BPX_FF_INTERSECT_ALGO_H_INCLUDED

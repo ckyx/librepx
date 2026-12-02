@@ -8,6 +8,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 壳的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using ShellId = BpxId;
@@ -57,4 +61,5 @@ private:
     std::vector<BpxHandle<BpxTpFace>> m_Faces;
 };
 
+}  // namespace BpxNsTopology
 #endif // __BpxShell_H__

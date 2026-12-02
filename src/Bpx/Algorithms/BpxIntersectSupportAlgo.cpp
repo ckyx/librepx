@@ -10,6 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -45,17 +49,17 @@ bool EvaluateDerivatives(const BpxSurface3d& surface,
     const BpxPoint3d plusV = surface.Value(u, v + stepV);
     const BpxPoint3d minusV = surface.Value(u, v - stepV);
 
-    if (!BpxMath::IsFinite(plusU) || !BpxMath::IsFinite(minusU) ||
-        !BpxMath::IsFinite(plusV) || !BpxMath::IsFinite(minusV))
+    if (!BpxNsMath::IsFinite(plusU) || !BpxNsMath::IsFinite(minusU) ||
+        !BpxNsMath::IsFinite(plusV) || !BpxNsMath::IsFinite(minusV))
     {
         return false;
     }
 
-    du = BpxMath::VectorBetween(minusU, plusU) * (1.0 / (2.0 * stepU));
-    dv = BpxMath::VectorBetween(minusV, plusV) * (1.0 / (2.0 * stepV));
+    du = BpxNsMath::VectorBetween(minusU, plusU) * (1.0 / (2.0 * stepU));
+    dv = BpxNsMath::VectorBetween(minusV, plusV) * (1.0 / (2.0 * stepV));
 
     (void)value;
-    return BpxMath::IsFinite(du) && BpxMath::IsFinite(dv);
+    return BpxNsMath::IsFinite(du) && BpxNsMath::IsFinite(dv);
 }
 
 /// 单个轴向的 slab 约束；返回 false 表示该轴直接判空
@@ -116,7 +120,7 @@ BpxSurfacePatchBox SampleBox(const BpxSurface3d& surface,
 
             const BpxPoint3d point = surface.Value(u, v);
 
-            if (!BpxMath::IsFinite(point))
+            if (!BpxNsMath::IsFinite(point))
                 continue;
 
             minX = std::min(minX, point.X());
@@ -170,7 +174,7 @@ BpxSurfacePointProjection RefineFrom(const BpxSurface3d& surface,
     BpxPoint3d bestPoint = surface.Value(u, v);
     double bestDistance = std::numeric_limits<double>::infinity();
 
-    if (BpxMath::IsFinite(bestPoint))
+    if (BpxNsMath::IsFinite(bestPoint))
         bestDistance = bestPoint.Distance2(point);
 
     const int iterations = std::max(1, maxIterations);
@@ -179,10 +183,10 @@ BpxSurfacePointProjection RefineFrom(const BpxSurface3d& surface,
     {
         const BpxPoint3d value = surface.Value(u, v);
 
-        if (!BpxMath::IsFinite(value))
+        if (!BpxNsMath::IsFinite(value))
             break;
 
-        const BpxVector3d residual = BpxMath::VectorBetween(value, point);
+        const BpxVector3d residual = BpxNsMath::VectorBetween(value, point);
         const double distance = residual.Length();
 
         if (distance < bestDistance)
@@ -203,11 +207,11 @@ BpxSurfacePointProjection RefineFrom(const BpxSurface3d& surface,
             break;
 
         // Gauss–Newton：最小化 |S(u,v) - P|²，正规方程 (JᵀJ)δ = Jᵀr
-        const double a = BpxMath::Dot(derivativeU, derivativeU);
-        const double b = BpxMath::Dot(derivativeU, derivativeV);
-        const double c = BpxMath::Dot(derivativeV, derivativeV);
-        const double d = BpxMath::Dot(derivativeU, residual);
-        const double e = BpxMath::Dot(derivativeV, residual);
+        const double a = BpxNsMath::Dot(derivativeU, derivativeU);
+        const double b = BpxNsMath::Dot(derivativeU, derivativeV);
+        const double c = BpxNsMath::Dot(derivativeV, derivativeV);
+        const double d = BpxNsMath::Dot(derivativeU, residual);
+        const double e = BpxNsMath::Dot(derivativeV, residual);
 
         const double determinant = a * c - b * b;
 
@@ -223,8 +227,8 @@ BpxSurfacePointProjection RefineFrom(const BpxSurface3d& surface,
         if (!std::isfinite(stepU) || !std::isfinite(stepV))
             break;
 
-        stepU = BpxMath::Clamp(stepU, -kMaximumParameterStep, kMaximumParameterStep);
-        stepV = BpxMath::Clamp(stepV, -kMaximumParameterStep, kMaximumParameterStep);
+        stepU = BpxNsMath::Clamp(stepU, -kMaximumParameterStep, kMaximumParameterStep);
+        stepV = BpxNsMath::Clamp(stepV, -kMaximumParameterStep, kMaximumParameterStep);
 
         u += stepU;
         v += stepV;
@@ -243,7 +247,7 @@ BpxSurfacePointProjection RefineFrom(const BpxSurface3d& surface,
 }
 }  // namespace
 
-BpxSurfacePatchBox BpxSurfacePatchBoxAlgo(const BpxSurface3d& surface,
+BpxSurfacePatchBox BpxIntersectSupportAlgo::PatchBox(const BpxSurface3d& surface,
                                           int samplesPerDirection)
 {
     double uMin = 0.0;
@@ -256,7 +260,7 @@ BpxSurfacePatchBox BpxSurfacePatchBoxAlgo(const BpxSurface3d& surface,
     return SampleBox(surface, uMin, uMax, vMin, vMax, samplesPerDirection);
 }
 
-BpxSurfacePatch BpxSurfacePatchFromDomainAlgo(
+BpxSurfacePatch BpxIntersectSupportAlgo::PatchFromDomain(
     const BpxHandle<BpxSurface3d>& surface,
     double uPadding,
     double vPadding)
@@ -295,7 +299,7 @@ BpxSurfacePatch BpxSurfacePatchFromDomainAlgo(
     return patch;
 }
 
-BpxSurfacePatchBox BpxSurfacePatchBoxAlgo(const BpxSurfacePatch& patch,
+BpxSurfacePatchBox BpxIntersectSupportAlgo::PatchBox(const BpxSurfacePatch& patch,
                                           int samplesPerDirection)
 {
     if (!patch.Valid())
@@ -306,7 +310,7 @@ BpxSurfacePatchBox BpxSurfacePatchBoxAlgo(const BpxSurfacePatch& patch,
                      samplesPerDirection);
 }
 
-bool BpxSurfacePatchContainsAlgo(const BpxSurfacePatch& patch,
+bool BpxIntersectSupportAlgo::PatchContains(const BpxSurfacePatch& patch,
                                  double u,
                                  double v)
 {
@@ -337,7 +341,7 @@ bool BpxSurfacePatchContainsAlgo(const BpxSurfacePatch& patch,
            v >= patch.VMin && v <= patch.VMax;
 }
 
-BpxSurfacePointProjection BpxProjectPointOnSurfaceAlgo(
+BpxSurfacePointProjection BpxIntersectSupportAlgo::ProjectPoint(
     const BpxSurface3d& surface,
     const BpxPoint3d& point,
     const BpxTolerance& tolerance,
@@ -345,7 +349,7 @@ BpxSurfacePointProjection BpxProjectPointOnSurfaceAlgo(
 {
     BpxSurfacePointProjection result;
 
-    if (!BpxMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
         return result;
 
     double u = 0.0;
@@ -360,7 +364,7 @@ BpxSurfacePointProjection BpxProjectPointOnSurfaceAlgo(
     return RefineFrom(surface, point, u, v, tolerance, maxIterations);
 }
 
-BpxSurfacePointProjection BpxProjectPointOnSurfaceAlgo(
+BpxSurfacePointProjection BpxIntersectSupportAlgo::ProjectPoint(
     const BpxSurface3d& surface,
     const BpxPoint3d& point,
     double initialU,
@@ -368,17 +372,17 @@ BpxSurfacePointProjection BpxProjectPointOnSurfaceAlgo(
     const BpxTolerance& tolerance,
     int maxIterations)
 {
-    if (!BpxMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
         return BpxSurfacePointProjection();
 
     // 热启动初值非法就退回「曲面自己反算」：热启动是加速与稳定，不是必需路径
     if (!std::isfinite(initialU) || !std::isfinite(initialV))
-        return BpxProjectPointOnSurfaceAlgo(surface, point, tolerance, maxIterations);
+        return BpxIntersectSupportAlgo::ProjectPoint(surface, point, tolerance, maxIterations);
 
     return RefineFrom(surface, point, initialU, initialV, tolerance, maxIterations);
 }
 
-bool BpxLineBoxIntervalAlgo(const BpxPoint3d& origin,
+bool BpxIntersectSupportAlgo::LineBoxInterval(const BpxPoint3d& origin,
                             const BpxVector3d& direction,
                             const BpxSurfacePatchBox& box,
                             double& tMin,
@@ -387,10 +391,10 @@ bool BpxLineBoxIntervalAlgo(const BpxPoint3d& origin,
     tMin = -std::numeric_limits<double>::infinity();
     tMax = std::numeric_limits<double>::infinity();
 
-    if (!box.Valid || !BpxMath::IsFinite(origin) || !BpxMath::IsFinite(direction))
+    if (!box.Valid || !BpxNsMath::IsFinite(origin) || !BpxNsMath::IsFinite(direction))
         return false;
 
-    if (!(direction.Length() > BpxMath::kMinimumLength))
+    if (!(direction.Length() > BpxNsMath::kMinimumLength))
         return false;
 
     if (!ApplyAxisSlab(origin.X(), direction.X(),
@@ -407,3 +411,5 @@ bool BpxLineBoxIntervalAlgo(const BpxPoint3d& origin,
 
     return tMin <= tMax;
 }
+}  // namespace BpxNsAlgorithms
+

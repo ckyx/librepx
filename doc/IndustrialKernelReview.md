@@ -9,7 +9,7 @@
 > 以及"边界两侧各算各的点"这一根因）已经落地：参数 patch 的环点改为**只由共享
 > 量派生**（`BpxEdgeSampler` 的 3D 点 + `surface.Project` 反算 UV，采样点带曲线
 > 参数、按参数插值落点），矩形 patch 走结构化网格，`BpxMeshWeld` 整个删除，
-> `MergedMesh()` 只剩纯拼接 `bpx::mesh::MergeFaceMeshes`。文中提到
+> `MergedMesh()` 只剩纯拼接 `BpxNsMesh::MergeFaceMeshes`。文中提到
 > `BpxMeshWeldTolerance` / `BpxWeldFaceMeshes` 的位置按"历史问题"阅读；当前
 > 口径见 `doc/BpxMesh.md`。测试基线同时更新为 457 条 CTest。
 
@@ -63,7 +63,7 @@
 ### 1.3 三条最致命风险（按业务影响排序）
 
 1. **无布尔 + 无愈合 = 无法处理真实零件**。真实 STEP 件几乎都是多实体布尔结果，且常年带 1e-3~1e-2 mm 级缝隙。当前内核既不能组合，也不能修，导入后只能"看"，不能"改"。
-2. **没有一致性契约 = 正确性依赖调用方纪律**。`BpxTpStorage` 可随时 `Create*`，而 `BpxTpIndex` 只在 5 个调用点手动 `Rebuild`（`BpxShellMaker.cpp:50`、`BpxExtrudeAlgo.cpp:535`、`BpxSTEPWriter.cpp:822`、`BpxBPXReader.cpp:1844/1850`）。任何漏调一次，后续流形判断、导出、校验都基于过期邻接——**这类错误不报错，只出错结果**。
+2. **没有一致性契约 = 正确性依赖调用方纪律**。`BpxTpStorage` 可随时 `Create*`，而 `BpxTpIndex` 只在 5 个调用点手动 `Rebuild`（`BpxTpStorage::CreateShell.cpp:50`、`BpxExtrudeAlgo.cpp:535`、`BpxSTEPWriter.cpp:822`、`BpxBPXReader.cpp:1844/1850`）。任何漏调一次，后续流形判断、导出、校验都基于过期邻接——**这类错误不报错，只出错结果**。
 3. **失败不可程序化判定**。`BpxSTEPMapping::Build()` 对每个根实体 `try/catch` 后记日志继续（`BpxSTEPMapping.cpp:1664-1667`），缺体时仍返回 `BpxStatus::Ok`。调用方拿到 "成功" 的形状，却少了一个体，只能靠人读 `Log()` 文本发现。
 
 ### 1.4 一个重要的正面判断
@@ -84,7 +84,7 @@
 | 拓扑 | `src/Bpx/Topology` | 1 033 | 9 | Vertex/Edge/CoEdge/Wire/Face/Shell/Solid/Compound |
 | 图与索引 | `src/Bpx/Shape` | 1 133 | 3 | `BpxTpStorage` / `BpxTpIndex` / `BpxShape` |
 | 算法 | `src/Bpx/Algorithms` | 4 764 | 14 | 轮廓平面、拉伸、线线/线面/面面求交、残差校验、UV 裁剪、形状校验 |
-| 建模 | `src/Bpx/Modeling` | 619 | 10 | 8 个 Maker + `BpxExtruder` + `MakerUtil` |
+| 建模 | `src/Bpx/Modeling` | 619 | 10 | 8 个 Maker + `BpxMakeExtrusion` + `MakerUtil` |
 | 网格 | `src/Bpx/Mesh` | 3 157 | 10 | 增量网格、平面/参数路径、边界采样、拼接、三角化、诊断 |
 | STEP | `src/BpxIo/Step` | 4 227 | 16 | 解析器、映射、读写器、日志、单位换算 |
 | 原生 `.bpx` | `src/BpxIo/Bpx` | 3 167 | 3 | 自有格式读写（含容差持久化） |
@@ -101,7 +101,7 @@
 
 | 问题 | 位置 | 后果 |
 | --- | --- | --- |
-| Visual 直接调 Mesh 的 `detail` 命名空间 | `src/BpxVisual/BpxVShape.cpp:235` 与 `:464`，分别用 `bpx::mesh::detail::DistancePointToSegment`、`::SampleEdge`（全库仅此一个文件越层） | `detail` 一改名可视化层即编译失败；更现实的问题是**采样参数必须人工对齐**：`BpxVShape` 自己硬写 `kAngularDeflection = 0.5`（`:616` 附近）与三角化同值，任一侧调整就导致"边线不贴模型" |
+| Visual 直接调 Mesh 的 `detail` 命名空间 | `src/BpxVisual/BpxVShape.cpp:235` 与 `:464`，分别用 `BpxNsMeshDetail::DistancePointToSegment`、`::SampleEdge`（全库仅此一个文件越层） | `detail` 一改名可视化层即编译失败；更现实的问题是**采样参数必须人工对齐**：`BpxVShape` 自己硬写 `kAngularDeflection = 0.5`（`:616` 附近）与三角化同值，任一侧调整就导致"边线不贴模型" |
 | `BpxFaceDomainAlgo` 放在 Topology 层 | `src/Bpx/Algorithms/README.md:94` 自陈"放这里会成环" | 层命名与职责不符（Topology 里躺着 `*Algo` 文件），后续维护者按目录找会找不到 |
 
 **改法**：把"边/环采样 + 距离谓词"提升为公开契约（`BpxMeshSampling.h` + `BpxSamplingOptions`），Algorithms/Mesh/Visual 三方只依赖它，`detail` 收回内部；`BpxFaceDomainAlgo` 在 Topology 侧改名为 `BpxFaceDomain` 的内建能力，算法层只保留 `BpxFaceDomainFromWireAlgo`。
@@ -119,7 +119,7 @@
 - **当前不绿**：`BpxSTEPComplex`（284-287）、`BpxSTEPGridPlate`（288-290）共 7 条因 `Tests/data` 缺 `.stp` 报 `file not found`。这不是代码缺陷，但**长期红基线等于没有基线**。
 - 3 条窗口用例需 `LIBREPX_RUN_WINDOW_TESTS=1` 才跑（本机实测通过，含黑色像素与线宽断言）。
 - 33 篇 `doc/*.md`，模块 README 齐全，注释质量高于行业均值（多处主动写"当前边界""为什么不是真 BVH"）。
-- **文档漂移**：`Tests/README.md` 写"31 个测试源文件、362 条 CTest、359 通过"，实际 41/455；`doc/BpxViewer.md`、`doc/BpxVisualShape.md` 仍用旧类名 `BpxVisualShape`（代码已是 `BpxVShape`）。
+- **文档漂移**：`Tests/README.md` 写"31 个测试源文件、362 条 CTest、359 通过"，实际 41/455；`doc/BpxViewer.md`、`doc/BpxVShape.md` 仍用旧类名 `BpxVShape`（代码已是 `BpxVShape`）。
 
 ---
 
@@ -152,7 +152,7 @@
   - 显式参数域补片 `BpxSurfacePatch` 与盒裁剪（`BpxIntersectSupportAlgo`）；
   - UV 折线裁剪（`BpxClipPolylineToDomainAlgo`，含外环减洞、周期平移、跨洞断开）；
   - 面域与 pcurve（`BpxFaceDomain`、`BpxTpCoEdge::SetPCurve`）；
-  - 拓扑构造全套（`BpxFaceMaker`/`BpxShellMaker`/`BpxSolidMaker`）。
+  - 拓扑构造全套（`BpxTpStorage::CreateFace`/`BpxTpStorage::CreateShell`/`BpxTpStorage::CreateSolid`）。
 - **真正缺的四件事**：① 实体内外分类（射线/包容判定）；② 截面边在面域上的拆分与共面合并；③ 面片重组（保留/翻转/新建）；④ 结果收敛与自校验（用 `ShapeCheck` + 体积/面积守恒）。
 - **改法**：分三步落地，不要一次写通用 BOP——
   1. **特例集**（2~3 周）：平面 × 平面、平面 × 简单体（拉伸体）、共面合并。够覆盖 80% 的"打孔/切槽/合并凸台"。
@@ -174,7 +174,7 @@
 #### K-03 索引与可变性无一致性契约
 
 - **现象**：
-  - `BpxTpIndex::Rebuild` 只有 5 个外部调用点（`BpxShellMaker.cpp:50`、`BpxExtrudeAlgo.cpp:535`、`BpxSTEPWriter.cpp:822`、`BpxBPXReader.cpp:1844/1850`）；
+  - `BpxTpIndex::Rebuild` 只有 5 个外部调用点（`BpxTpStorage::CreateShell.cpp:50`、`BpxExtrudeAlgo.cpp:535`、`BpxSTEPWriter.cpp:822`、`BpxBPXReader.cpp:1844/1850`）；
   - `doc/BpxTpIndex.md:45` 自陈"没有显式 Rebuild，索引不会自动失效或更新"；
   - `BpxTpStorage` 同时提供 `Create*` / `DeleteEdge` / `DeleteVertex`（被引用则拒绝删除，但**不拒绝在索引已建之后继续增删**）。
 - **为什么是硬伤**：索引是"派生缓存"，与源数据必须强一致。当前靠调用方记得 `Rebuild`——工业代码里"记得"等于"迟早忘"。忘一次，`IsClosedManifoldShell` 就基于旧的 CoEdge 表给出"是流形"的错误结论，而**这个结论会一路传到布尔与导出**。
@@ -293,7 +293,7 @@
 #### K-12 命名陷阱与文档漂移
 
 - `BpxPoint3d::Distance2` 实际返回**真实距离**（`BpxPoint3d.h:61-64`，注释明说"并非距离的平方"）。名字与语义反着，在任何容差比较处都可能被误用为平方距离（如写 `if (Distance2(a,b) <= tol*tol)`）。**建议改名为 `Distance`，保留 `Distance2` 作 deprecated 转发**。
-- `doc/BpxViewer.md`、`doc/BpxVisualShape.md` 类名过期；`Tests/README.md` 数字过期；`BpxSTEPReaderOptions::AllowOpenShells = true` 但注释写"首版保持严格"（`BpxSTEPOptions.h:17-18`）——默认值与注释直接矛盾，属危险文档。
+- `doc/BpxViewer.md`、`doc/BpxVShape.md` 类名过期；`Tests/README.md` 数字过期；`BpxSTEPReaderOptions::AllowOpenShells = true` 但注释写"首版保持严格"（`BpxSTEPOptions.h:17-18`）——默认值与注释直接矛盾，属危险文档。
 
 #### K-13 STEP 往返保真度
 
@@ -308,7 +308,7 @@
 
 | 能力 | 现状 | 是否为工业必备 | 可复用资产 | 估算 |
 | --- | --- | --- | --- | --- |
-| 拉伸 | 有（`BpxExtruder`） | 是 | — | 已完成 |
+| 拉伸 | 有（`BpxMakeExtrusion`） | 是 | — | 已完成 |
 | 旋转/扫掠/放样 | 曲面类有（`Revolution/LinearSweep`），**无 Maker** | 是（旋转） | 曲面已存在 | 3~5 人日/个 |
 | 布尔（Fuse/Cut/Common） | **无** | **是（第一优先）** | 求交+裁剪+面域+拓扑构造 | 2~3 人月（含特例） |
 | 缝合/愈合 | **无** | **是** | 容差框架 + 顶点模型 | 1~1.5 人月 |
@@ -435,7 +435,7 @@ struct BpxError { BpxStatus Status; BpxErrorContext Context; std::string Message
 | 校验接线 | 导入/拉伸/布尔后自动 `ShapeCheck` | 5 类故障件全部被拦 |
 | 容差默认值调整 | `1e-5 / 1e-6 rad` + 文档写明依据 | 现有用例全绿（容差相关用例需同步回归） |
 | `Distance2` 改名 | `Distance` + deprecated 转发 | 无新告警 |
-| 文档同步 | `BpxViewer.md`/`BpxVisualShape.md`/`Tests/README.md` 数字与类名 | 与实际一致 |
+| 文档同步 | `BpxViewer.md`/`BpxVShape.md`/`Tests/README.md` 数字与类名 | 与实际一致 |
 | CI 门禁 | `/W4` 0 新告警 + `ctest` 全绿 | PR 必过 |
 
 ### 阶段 1：地基（1~2 月）

@@ -36,6 +36,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxNurbsCurve final : public BpxCurve3d
 {
@@ -100,4 +104,5 @@ private:
     std::size_t m_Degree = 0;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_NURBSCURVE_H_INCLUDED

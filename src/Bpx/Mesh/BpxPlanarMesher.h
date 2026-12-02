@@ -8,22 +8,66 @@
 #ifndef BPX_PLANAR_MESHER_H_INCLUDED
 #define BPX_PLANAR_MESHER_H_INCLUDED
 
-#include "BpxLatticeQualityOps.h"
-#include "BpxMeshFaceMesher.h"
-#include "BpxMeshFaceMesherInternal.h"
-#include "BpxMeshMath.h"
-#include "BpxMeshTopologyOps.h"
+#include "BpxMeshDomain.h"
+#include "BpxFaceMesher.h"
+#include "BpxMesh.h"
+#include "BpxMeshDomain.h"
+#include "BpxTopologyOps.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "BpxNs.h"
 
-class BpxSurface3d;
-class BpxTpFace;
-
-namespace bpx::mesh
+namespace BpxNsGeometry { class BpxSurface3d; }
+namespace BpxNsTopology { class BpxTpFace; }
+namespace BpxNsMesh
 {
+
+class BpxLatticeQualityOps
+{
+public:
+    BpxLatticeQualityOps() noexcept {}
+
+    double TriangleMinAngleDeg(const BpxNsMeshDetail::Point2d& a,
+                               const BpxNsMeshDetail::Point2d& b,
+                               const BpxNsMeshDetail::Point2d& c) const;
+    std::size_t DelaunayFlipLattice(
+        std::vector<std::array<std::uint32_t, 3>>& tris,
+        const std::vector<BpxNsMeshDetail::Point2d>& uvById,
+        double areaEps,
+        int maxPasses = 8) const;
+    std::size_t ImproveLatticeAngles(
+        std::vector<std::array<std::uint32_t, 3>>& tris,
+        const std::vector<BpxNsMeshDetail::Point2d>& uvById,
+        double areaEps,
+        int maxPasses = 6) const;
+
+private:
+    struct FlipSeed
+    {
+        std::uint32_t U = 0;
+        std::uint32_t V = 0;
+        std::uint32_t A = 0;
+        std::uint32_t B = 0;
+        std::size_t T1 = 0;
+        std::size_t T2 = 0;
+    };
+
+    BpxMeshMath m_Math;
+    BpxMeshGeometry m_Geometry;
+    BpxMeshTopoKeys m_Keys;
+    // 只留二维谓词的调用，不再持有带面构造对象
+
+    bool OrientedOpposite(const std::array<std::uint32_t, 3>& triangle,
+                          std::uint32_t from,
+                          std::uint32_t to,
+                          std::uint32_t& opposite) const;
+    std::vector<FlipSeed> CollectFlipSeeds(
+        const std::vector<std::array<std::uint32_t, 3>>& tris) const;
+};
+
 class BpxPlanarMesher
 {
 public:
@@ -31,62 +75,73 @@ public:
 
     bool BuildPlanar(const BpxTpFace& face,
                      const BpxSurface3d& surface,
-                     const detail::RingData& outer,
-                     const std::vector<detail::RingData>& holes,
-                     detail::FaceData& data,
+                     const BpxNsMeshDetail::RingData& outer,
+                     const std::vector<BpxNsMeshDetail::RingData>& holes,
+                     BpxNsMeshDetail::FaceData& data,
                      double linearDeflection,
                      BpxMeshStatus& status) const;
 
-    void RefinePlanarHoles(detail::FaceData& data,
-                           const BpxSurface3d& surface,
-                           const detail::RingData& outer,
-                           const std::vector<detail::RingData>& holes) const;
-
     bool BuildPlanarProjectedMesh(const BpxTpFace& face,
                                   const BpxSurface3d& surface,
-                                  const std::vector<detail::RingData>& rings,
-                                  detail::FaceData& data,
+                                  const std::vector<BpxNsMeshDetail::RingData>& rings,
+                                  BpxNsMeshDetail::FaceData& data,
                                   double linearDeflection,
                                   BpxMeshStatus& status) const;
 
+    /// 上一次 BuildPlanar 实际走的路径名（耳切 / 圆盘放射 / 圆环放射）
+    const char* LastPath() const { return m_LastPath; }
+
 private:
-    BpxMeshTopologyOps m_TopologyOps;
+    BpxTopologyOps m_TopologyOps;
     BpxLatticeQualityOps m_LatticeQuality;
     BpxMeshMath m_Math;
     BpxMeshGeometry m_Geometry;
     BpxMeshTopoKeys m_Keys;
 
-    double Cross2(const detail::Point2d& a,
-                  const detail::Point2d& b,
-                  const detail::Point2d& c) const;
+    double Cross2(const BpxNsMeshDetail::Point2d& a,
+                  const BpxNsMeshDetail::Point2d& b,
+                  const BpxNsMeshDetail::Point2d& c) const;
 
-    double DistanceToEdge(const detail::Point2d& p,
-                          const detail::Point2d& a,
-                          const detail::Point2d& b) const;
+    double DistanceToEdge(const BpxNsMeshDetail::Point2d& p,
+                          const BpxNsMeshDetail::Point2d& a,
+                          const BpxNsMeshDetail::Point2d& b) const;
 
-    bool InsertInteriorPoint(detail::FaceData& data,
+    bool InsertInteriorPoint(BpxNsMeshDetail::FaceData& data,
                              const BpxSurface3d& surface,
-                             const detail::Point2d& point,
+                             const BpxNsMeshDetail::Point2d& point,
                              double areaEps,
                              double lengthEps,
                              const BpxPoint3d* explicitPosition = nullptr) const;
 
     bool IsPlanarRefinePointAcceptable(
-        const std::vector<detail::Point2d>& outerUv,
-        const std::vector<std::vector<detail::Point2d>>& holeRings,
-        const std::vector<std::vector<detail::Point2d>>& allRings,
+        const std::vector<BpxNsMeshDetail::Point2d>& outerUv,
+        const std::vector<std::vector<BpxNsMeshDetail::Point2d>>& holeRings,
+        const std::vector<std::vector<BpxNsMeshDetail::Point2d>>& allRings,
         double u,
         double v,
         double eps,
         double margin) const;
 
-    bool PlanarRingIsStarShaped(const std::vector<detail::Point2d>& ring,
-                                detail::Point2d& center,
+    bool PlanarRingIsStarShaped(const std::vector<BpxNsMeshDetail::Point2d>& ring,
+                                BpxNsMeshDetail::Point2d& center,
                                 double eps) const;
 
-    void RegisterPlaneUv(const std::vector<detail::Point2d>& points,
-                         detail::FaceData& data) const;
-};
-}  // namespace bpx::mesh
+    /// 圆盘/圆环的标准放射三角化：环点足够贴合圆周时，圆盘从圆心向四周
+    /// 扇形连，圆环按角度把内外环逐段对接。失败（环非圆、偏心跳动大、
+    /// 落不出合法三角形）返回 false，调用方继续走耳切。
+    bool BuildRadialPatch(const BpxSurface3d& surface,
+                          const BpxNsMeshDetail::RingData& outer,
+                          const std::vector<BpxNsMeshDetail::RingData>& holes,
+                          BpxNsMeshDetail::FaceData& data,
+                          const BpxVector3d& normal,
+                          double lengthEps,
+                          double areaEps) const;
 
+    void RegisterPlaneUv(const std::vector<BpxNsMeshDetail::Point2d>& points,
+                         BpxNsMeshDetail::FaceData& data) const;
+
+    mutable const char* m_LastPath = "planar-earclip";
+};
+
+}  // namespace BpxNsMesh
 #endif  // BPX_PLANAR_MESHER_H_INCLUDED

@@ -1,10 +1,14 @@
 #include "BpxSTEPSchema.h"
 
 #include "BpxSTEPUtil.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 std::string BpxSTEPSchema::Normalize(const std::string& schema)
 {
-    std::string upper = BpxSTEPUtil::ToUpper(BpxSTEPUtil::Trim(schema));
+    std::string upper = BpxNsIo::ToUpper(BpxNsIo::Trim(schema));
     if (upper == "AP203" || upper == "CONFIG_CONTROL_DESIGN" ||
         upper.find("CONFIG_CONTROL_DESIGN") != std::string::npos)
     {
@@ -37,3 +41,5 @@ std::string BpxSTEPSchema::DefaultSchema()
 {
     return "AP214";
 }
+}  // namespace BpxNsIo
+

@@ -11,16 +11,32 @@
  */
 #include <gtest/gtest.h>
 
+#include "TestShapes.h"
+#include "BpxTypedShape.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxCircle3d.h"
 #include "BpxCylinderSurface.h"
-#include "BpxFaceMaker.h"
 #include "BpxIncrementalMesh.h"
 #include "BpxLine3d.h"
 #include "BpxMesh.h"
-#include "BpxMeshBoundary.h"
+#include "BpxTopologyOps.h"
 #include "BpxMeshSampling.h"
-#include "BpxMeshStatus.h"
-#include "BpxMeshMerge.h"
+#include "BpxMesh.h"
+#include "BpxIncrementalMesh.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
 #include "BpxShape.h"
@@ -33,7 +49,6 @@
 #include "BpxTpVertex.h"
 #include "BpxTpWire.h"
 #include "BpxVector3d.h"
-#include "BpxWireMaker.h"
 
 #include <cmath>
 #include <cstddef>
@@ -117,27 +132,17 @@ void ExpectConformal(const BpxMesh& mesh)
 /// 与 `test_BpxIncrementalMeshFallback` 相同的圆柱参数矩形线框
 BpxShape MakeCylinderPatchWire(const BpxCylinderSurface& cylinder)
 {
-    BpxWireMaker maker({cylinder.Value(0.0, 0.0),
-                        cylinder.Value(kPi * 0.5, 0.0),
-                        cylinder.Value(kPi * 0.5, 1.0),
-                        cylinder.Value(0.0, 1.0)},
-                       true);
-
-    const auto result = maker.Make();
-    EXPECT_TRUE(result.IsOk());
-
-    return result.IsOk() ? result.Value().Shape() : BpxShape();
+    return MakeWire({cylinder.Value(0.0, 0.0),
+                     cylinder.Value(kPi * 0.5, 0.0),
+                     cylinder.Value(kPi * 0.5, 1.0),
+                     cylinder.Value(0.0, 1.0)},
+                    true);
 }
 
 BpxFace MakeCylinderPatchFace(BpxHandle<BpxSurface3d> surface,
                               const BpxShape& wire)
 {
-    BpxFaceMaker maker(std::move(surface), wire);
-    const auto result = maker.Make();
-
-    EXPECT_TRUE(result.IsOk());
-
-    return result.IsOk() ? result.Value() : BpxFace();
+    return BpxFace(MakeFace(std::move(surface), wire));
 }
 }  // namespace
 
@@ -157,7 +162,7 @@ TEST(MeshSampling, SharedEdgeSamplesIdenticalButReversed)
     BpxTpCoEdge& forward = storage.CreateCoEdge(edge, BpxOrientation::Forward);
     BpxTpCoEdge& reversed = storage.CreateCoEdge(edge, BpxOrientation::Reversed);
 
-    bpx::mesh::BpxEdgeSampler sampler(0.1, 0.5);
+    BpxNsMesh::BpxEdgeSampler sampler(0.1, 0.5);
 
     std::vector<BpxPoint3d> forwardPoints;
     std::vector<BpxPoint3d> reversedPoints;
@@ -200,7 +205,7 @@ TEST(MeshSampling, ReversedEdgeSamplesFollowCoEdgeDirection)
     BpxTpCoEdge& forward = storage.CreateCoEdge(edge, BpxOrientation::Forward);
     BpxTpCoEdge& reversed = storage.CreateCoEdge(edge, BpxOrientation::Reversed);
 
-    bpx::mesh::BpxEdgeSampler sampler(0.1, 0.5);
+    BpxNsMesh::BpxEdgeSampler sampler(0.1, 0.5);
 
     std::vector<BpxPoint3d> forwardPoints;
     std::vector<BpxPoint3d> reversedPoints;
@@ -269,12 +274,12 @@ TEST(MeshSampling, EndpointsSnapToTopologyVertices)
 
     ASSERT_TRUE(wire.IsClosed());
 
-    bpx::mesh::BpxEdgeSampler sampler(0.1, 0.5);
+    BpxNsMesh::BpxEdgeSampler sampler(0.1, 0.5);
 
     std::vector<BpxPoint3d> boundary;
     BpxMeshStatus status = BpxMeshStatus::Ok;
 
-    ASSERT_TRUE(bpx::mesh::detail::SampleWire(wire, sampler, boundary, status))
+    ASSERT_TRUE(BpxNsMeshDetail::SampleWire(wire, sampler, boundary, status))
         << "status=" << BpxMeshStatusName(status);
 
     ASSERT_EQ(boundary.size(), 4u);
@@ -307,7 +312,7 @@ TEST(MeshSampling, SubdivisionLimitIsReportedNotOpenWire)
 
     BpxTpCoEdge& coEdge = storage.CreateCoEdge(arc, BpxOrientation::Forward);
 
-    bpx::mesh::BpxEdgeSampler sampler(1e-12, 1e-6);
+    BpxNsMesh::BpxEdgeSampler sampler(1e-12, 1e-6);
 
     std::vector<BpxPoint3d> points;
     BpxMeshStatus status = BpxMeshStatus::Ok;
@@ -461,7 +466,7 @@ TEST(MeshSampling, MergeKeepsInputStatus)
 
     const std::vector<const BpxMesh*> faces = {&exact, &approximate};
 
-    const BpxMesh merged = bpx::mesh::MergeFaceMeshes(faces);
+    const BpxMesh merged = BpxNsMesh::MergeFaceMeshes(faces);
 
     EXPECT_EQ(merged.TriangleCount(), 2u);
     EXPECT_EQ(merged.Status(), BpxMeshStatus::UntrimmedFallback)
@@ -491,7 +496,7 @@ TEST(MeshSampling, MergeOnlyOffsetsIndices)
 
     const std::vector<const BpxMesh*> faces = {&left, &right};
 
-    const BpxMesh merged = bpx::mesh::MergeFaceMeshes(faces);
+    const BpxMesh merged = BpxNsMesh::MergeFaceMeshes(faces);
 
     // 接缝上那两点位置相同，但拼接不负责合并它们：节点数必须是 3 + 3
     EXPECT_EQ(merged.Nodes().size(), 6u)

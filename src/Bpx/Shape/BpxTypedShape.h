@@ -28,7 +28,7 @@
  * @par 与 BpxShape 的关系
  *   `BpxTypedShape` **不持有所有权**：它把 `BpxShape`（图句柄 + 裸根指针）
  *   按值拿在手里。形状的真实寿命仍由图句柄（`BpxHandle<BpxTpGraph>`）决定，
- *   所以本类型可以随便拷贝，`BpxMaker::MakeAs<T>` 也就能按值返回。
+ *   所以本类型可以随便拷贝，`BpxMakeShape::MakeAs<T>` 也就能按值返回。
  */
 #ifndef BPX_SHAPE_TYPEDSHAPE_H_INCLUDED
 #define BPX_SHAPE_TYPEDSHAPE_H_INCLUDED
@@ -46,6 +46,10 @@
 #include "BpxTpWire.h"
 
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 /**
  * @brief 把 BpxShape 绑定到某个具体拓扑实体类型
@@ -116,4 +120,5 @@ using BpxShell = BpxTypedShape<BpxTpShell, BpxShapeType::Shell>;
 using BpxSolid = BpxTypedShape<BpxTpSolid, BpxShapeType::Solid>;
 using BpxCompound = BpxTypedShape<BpxTpCompound, BpxShapeType::Compound>;
 
+}  // namespace BpxNsShape
 #endif  // BPX_SHAPE_TYPEDSHAPE_H_INCLUDED

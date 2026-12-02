@@ -11,6 +11,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -29,7 +33,7 @@ constexpr int kMinimumStepsForClosure = 4;
 /// 点 A 到点 B 的距离
 double DistanceBetween(const BpxPoint3d& a, const BpxPoint3d& b)
 {
-    return BpxMath::VectorBetween(a, b).Length();
+    return BpxNsMath::VectorBetween(a, b).Length();
 }
 
 /// 单位法向；失败时返回 false
@@ -40,12 +44,12 @@ bool UnitNormal(const BpxSurface3d& surface,
 {
     const BpxVector3d raw = surface.Normal(u, v);
 
-    if (!BpxMath::IsFinite(raw))
+    if (!BpxNsMath::IsFinite(raw))
         return false;
 
     const double length = raw.Length();
 
-    if (!(length > BpxMath::kMinimumLength))
+    if (!(length > BpxNsMath::kMinimumLength))
         return false;
 
     normal = raw * (1.0 / length);
@@ -82,8 +86,8 @@ bool RefineOnBoth(const BpxSurface3d& first,
         const bool useWarm = warmStart && i == 0;
 
         const BpxSurfacePointProjection projectionFirst = useWarm
-            ? BpxProjectPointOnSurfaceAlgo(first, point, uFirst, vFirst, tolerance)
-            : BpxProjectPointOnSurfaceAlgo(first, point, tolerance);
+            ? BpxIntersectSupportAlgo::ProjectPoint(first, point, uFirst, vFirst, tolerance)
+            : BpxIntersectSupportAlgo::ProjectPoint(first, point, tolerance);
 
         if (!projectionFirst.Valid)
             return false;
@@ -94,8 +98,8 @@ bool RefineOnBoth(const BpxSurface3d& first,
         point = projectionFirst.Point;
 
         const BpxSurfacePointProjection projectionSecond = useWarm
-            ? BpxProjectPointOnSurfaceAlgo(second, point, uSecond, vSecond, tolerance)
-            : BpxProjectPointOnSurfaceAlgo(second, point, tolerance);
+            ? BpxIntersectSupportAlgo::ProjectPoint(second, point, uSecond, vSecond, tolerance)
+            : BpxIntersectSupportAlgo::ProjectPoint(second, point, tolerance);
 
         if (!projectionSecond.Valid)
             return false;
@@ -110,7 +114,7 @@ bool RefineOnBoth(const BpxSurface3d& first,
         {
             // 落在 B 上之后要再看一眼 A：上面记录的 firstDistance 是投影前的值
             const BpxSurfacePointProjection verify =
-                BpxProjectPointOnSurfaceAlgo(first, point, uFirst, vFirst,
+                BpxIntersectSupportAlgo::ProjectPoint(first, point, uFirst, vFirst,
                                              tolerance);
 
             return verify.Valid && verify.Distance <= tolerance.linear;
@@ -187,16 +191,16 @@ double DistanceToSegment(const BpxPoint3d& point,
                          const BpxPoint3d& a,
                          const BpxPoint3d& b)
 {
-    const BpxVector3d ab = BpxMath::VectorBetween(a, b);
-    const double squared = BpxMath::Dot(ab, ab);
+    const BpxVector3d ab = BpxNsMath::VectorBetween(a, b);
+    const double squared = BpxNsMath::Dot(ab, ab);
 
     if (!(squared > 0.0))
         return DistanceBetween(point, a);
 
-    const BpxVector3d ap = BpxMath::VectorBetween(a, point);
-    const double parameter = BpxMath::Dot(ap, ab) / squared;
+    const BpxVector3d ap = BpxNsMath::VectorBetween(a, point);
+    const double parameter = BpxNsMath::Dot(ap, ab) / squared;
 
-    const BpxVector3d offset = ab * BpxMath::Clamp(parameter, 0.0, 1.0);
+    const BpxVector3d offset = ab * BpxNsMath::Clamp(parameter, 0.0, 1.0);
     return DistanceBetween(point, a + offset);
 }
 
@@ -292,7 +296,7 @@ std::vector<BpxPoint3d> MarchFromSeed(const BpxSurface3d& first,
             break;  // 切向退化：切触或到了曲面边界
         }
 
-        if (BpxMath::Dot(nextTangent, tangent) <= 0.0)
+        if (BpxNsMath::Dot(nextTangent, tangent) <= 0.0)
             break;  // 转向掉头：曲线在这里折回
 
         points.push_back(next);
@@ -379,11 +383,11 @@ bool SignedDistanceAt(const BpxSurface3d& first,
 {
     const BpxPoint3d point = first.Value(u, v);
 
-    if (!BpxMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
         return false;
 
     const BpxSurfacePointProjection projection =
-        BpxProjectPointOnSurfaceAlgo(second, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(second, point, tolerance);
 
     if (!projection.Valid)
         return false;
@@ -393,8 +397,8 @@ bool SignedDistanceAt(const BpxSurface3d& first,
     if (!UnitNormal(second, projection.U, projection.V, normal))
         return false;
 
-    const BpxVector3d offset = BpxMath::VectorBetween(projection.Point, point);
-    const double side = BpxMath::Dot(offset, normal);
+    const BpxVector3d offset = BpxNsMath::VectorBetween(projection.Point, point);
+    const double side = BpxNsMath::Dot(offset, normal);
 
     signedDistance = side >= 0.0 ? projection.Distance : -projection.Distance;
     return true;
@@ -722,8 +726,8 @@ bool RefineSignedZero(const BpxSurface3d& first,
         if (!std::isfinite(point.U) || !std::isfinite(point.V))
             return false;
 
-        point.U = BpxMath::Clamp(point.U, grid.UMin, grid.UMax);
-        point.V = BpxMath::Clamp(point.V, grid.VMin, grid.VMax);
+        point.U = BpxNsMath::Clamp(point.U, grid.UMin, grid.UMax);
+        point.V = BpxNsMath::Clamp(point.V, grid.VMin, grid.VMax);
     }
 
     return true;
@@ -767,11 +771,11 @@ bool IsCoincident(const BpxSurface3d& first,
 
             const BpxPoint3d point = first.Value(u, v);
 
-            if (!BpxMath::IsFinite(point))
+            if (!BpxNsMath::IsFinite(point))
                 return false;
 
             const BpxSurfacePointProjection projection =
-                BpxProjectPointOnSurfaceAlgo(second, point, tolerance);
+                BpxIntersectSupportAlgo::ProjectPoint(second, point, tolerance);
 
             if (!projection.Valid || projection.Distance > coincidenceTolerance)
                 return false;
@@ -786,7 +790,7 @@ bool IsCoincident(const BpxSurface3d& first,
             }
 
             const double cosine =
-                std::abs(BpxMath::Dot(firstNormal, secondNormal));
+                std::abs(BpxNsMath::Dot(firstNormal, secondNormal));
 
             if (std::acos(std::min(1.0, cosine)) > angleFloor)
                 return false;
@@ -805,7 +809,7 @@ bool IsTangentialPoint(const BpxSurface3d& first,
                        const BpxTolerance& tolerance)
 {
     const BpxIntersectResidual residual =
-        BpxIntersectResidualAlgo(first, second, point, tolerance);
+        BpxIntersectResidualAlgo::Evaluate(first, second, point, tolerance);
 
     if (!residual.Valid)
         return false;
@@ -885,7 +889,7 @@ bool AppendTangentialCurves(const BpxSurface3d& first,
 
             const BpxPoint3d point = first.Value(parameter.U, parameter.V);
 
-            if (!BpxMath::IsFinite(point))
+            if (!BpxNsMath::IsFinite(point))
             {
                 polyline.Points.clear();
                 break;
@@ -980,7 +984,7 @@ bool AppendTangentialCurves(const BpxSurface3d& first,
             double uSecond = 0.0;
             double vSecond = 0.0;
 
-            if (BpxMath::IsFinite(candidate) &&
+            if (BpxNsMath::IsFinite(candidate) &&
                 RefineOnBoth(first, second, tolerance, options.MaxRefineIterations,
                              candidate, uFirst, vFirst, uSecond, vSecond) &&
                 IsTangentialPoint(first, second, candidate, tolerance))
@@ -1004,8 +1008,8 @@ BpxFFIntersectResult BpxFFIntersectAlgo::Intersect(
 {
     BpxFFIntersectResult result;
 
-    const BpxSurfacePatchBox boxFirst = BpxSurfacePatchBoxAlgo(first);
-    const BpxSurfacePatchBox boxSecond = BpxSurfacePatchBoxAlgo(second);
+    const BpxSurfacePatchBox boxFirst = BpxIntersectSupportAlgo::PatchBox(first);
+    const BpxSurfacePatchBox boxSecond = BpxIntersectSupportAlgo::PatchBox(second);
 
     if (!boxFirst.Valid || !boxSecond.Valid)
     {
@@ -1075,11 +1079,11 @@ BpxFFIntersectResult BpxFFIntersectAlgo::Intersect(
 
                 const BpxPoint3d point = source.Value(u, v);
 
-                if (!BpxMath::IsFinite(point))
+                if (!BpxNsMath::IsFinite(point))
                     continue;
 
                 const BpxSurfacePointProjection projection =
-                    BpxProjectPointOnSurfaceAlgo(target, point, tolerance);
+                    BpxIntersectSupportAlgo::ProjectPoint(target, point, tolerance);
 
                 if (!projection.Valid || projection.Distance > seedTolerance)
                     continue;
@@ -1303,14 +1307,14 @@ BpxCurveDomainSample SampleOnPatch(const BpxSurface3d& surface,
     BpxCurveDomainSample sample;
 
     const BpxSurfacePointProjection projection =
-        BpxProjectPointOnSurfaceAlgo(surface, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(surface, point, tolerance);
 
     if (!projection.Valid)
         return sample;
 
     sample.U = projection.U;
     sample.V = projection.V;
-    sample.Inside = BpxSurfacePatchContainsAlgo(patch, sample.U, sample.V);
+    sample.Inside = BpxIntersectSupportAlgo::PatchContains(patch, sample.U, sample.V);
     sample.Valid = true;
     return sample;
 }
@@ -1419,7 +1423,7 @@ std::vector<BpxIntersectPolyline> ClipCurveToPatch(
             if (t > 0.0)
             {
                 const BpxVector3d segment =
-                    BpxMath::VectorBetween(curve.Points[i - 1], curve.Points[i]);
+                    BpxNsMath::VectorBetween(curve.Points[i - 1], curve.Points[i]);
 
                 if (current.Points.empty())
                     current.Points.push_back(curve.Points[i - 1]);
@@ -1436,7 +1440,7 @@ std::vector<BpxIntersectPolyline> ClipCurveToPatch(
             if (t > 0.0)
             {
                 const BpxVector3d segment =
-                    BpxMath::VectorBetween(curve.Points[i - 1], curve.Points[i]);
+                    BpxNsMath::VectorBetween(curve.Points[i - 1], curve.Points[i]);
 
                 current.Points.push_back(curve.Points[i - 1] + segment * t);
             }
@@ -1504,3 +1508,5 @@ BpxFFIntersectResult BpxFFIntersectAlgo::Intersect(
 
     return result;
 }
+}  // namespace BpxNsAlgorithms
+

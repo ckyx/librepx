@@ -9,6 +9,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 class BpxTpIndex final
 {
@@ -47,4 +51,5 @@ private:
     > m_CoEdgeFaces;
 };
 
+}  // namespace BpxNsShape
 #endif // __BpxTopoIndex_H__

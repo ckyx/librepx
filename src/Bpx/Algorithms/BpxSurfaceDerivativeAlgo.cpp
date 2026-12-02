@@ -16,6 +16,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -52,13 +56,13 @@ double BernsteinSecond(
     double value = 0.0;
 
     if (i >= 2)
-        value += BpxMath::Bernstein(i - 2, reduced, t);
+        value += BpxNsMath::Bernstein(i - 2, reduced, t);
 
     if (i >= 1)
-        value -= 2.0 * BpxMath::Bernstein(i - 1, reduced, t);
+        value -= 2.0 * BpxNsMath::Bernstein(i - 1, reduced, t);
 
     if (i <= reduced)
-        value += BpxMath::Bernstein(i, reduced, t);
+        value += BpxNsMath::Bernstein(i, reduced, t);
 
     return static_cast<double>(degree) *
            static_cast<double>(degree - 1) * value;
@@ -85,9 +89,9 @@ BpxSurfaceDerivative MakeResult(
     result.Dvv = dvv;
     result.Analytic = analytic;
     result.Valid =
-        BpxMath::IsFinite(point) && BpxMath::IsFinite(du) &&
-        BpxMath::IsFinite(dv) && BpxMath::IsFinite(duu) &&
-        BpxMath::IsFinite(duv) && BpxMath::IsFinite(dvv);
+        BpxNsMath::IsFinite(point) && BpxNsMath::IsFinite(du) &&
+        BpxNsMath::IsFinite(dv) && BpxNsMath::IsFinite(duu) &&
+        BpxNsMath::IsFinite(duv) && BpxNsMath::IsFinite(dvv);
 
     if (!result.Valid)
         return result;
@@ -111,7 +115,7 @@ BpxSurfaceDerivative MakeResult(
     // 参数化手性可能是反的（S_u × S_v 指向曲面内侧）。曲面自身给出的
     // `Normal` 是面朝向的权威约定，能取到就据此对齐，曲率符号也随之一致。
     if (normal.Length() > 0.0 && surfaceNormal.Length() > 1e-14 &&
-        BpxMath::Dot(normal, surfaceNormal) < 0.0)
+        BpxNsMath::Dot(normal, surfaceNormal) < 0.0)
     {
         normal = normal * -1.0;
     }
@@ -124,12 +128,12 @@ BpxSurfaceDerivative MakeResult(
     // 第一、第二基本形式。第二基本形式取 L = -n·S_uu，使"外法向 +
     // 外凸曲面"得到正曲率（球面 +1/R、圆柱 +1/R），与工程习惯一致；
     // 若取 +n·S_uu，整张闭合曲面的主曲率会全部变号。
-    const double E = BpxMath::Dot(du, du);
-    const double F = BpxMath::Dot(du, dv);
-    const double G = BpxMath::Dot(dv, dv);
-    const double L = -BpxMath::Dot(normal, duu);
-    const double M = -BpxMath::Dot(normal, duv);
-    const double N = -BpxMath::Dot(normal, dvv);
+    const double E = BpxNsMath::Dot(du, du);
+    const double F = BpxNsMath::Dot(du, dv);
+    const double G = BpxNsMath::Dot(dv, dv);
+    const double L = -BpxNsMath::Dot(normal, duu);
+    const double M = -BpxNsMath::Dot(normal, duv);
+    const double N = -BpxNsMath::Dot(normal, dvv);
     const double denominator = E * G - F * F;
 
     if (!std::isfinite(denominator) ||
@@ -176,39 +180,39 @@ BpxSurfaceDerivative NumericDerivative(const BpxSurface3d& surface,
     const BpxPoint3d plusV = surface.Value(u, v + h1v);
     const BpxPoint3d minusV = surface.Value(u, v - h1v);
 
-    if (!BpxMath::IsFinite(center) || !BpxMath::IsFinite(plusU) ||
-        !BpxMath::IsFinite(minusU) || !BpxMath::IsFinite(plusV) ||
-        !BpxMath::IsFinite(minusV))
+    if (!BpxNsMath::IsFinite(center) || !BpxNsMath::IsFinite(plusU) ||
+        !BpxNsMath::IsFinite(minusU) || !BpxNsMath::IsFinite(plusV) ||
+        !BpxNsMath::IsFinite(minusV))
     {
         return BpxSurfaceDerivative{};
     }
 
     const BpxVector3d du =
-        BpxMath::VectorBetween(minusU, plusU) * (1.0 / (2.0 * h1u));
+        BpxNsMath::VectorBetween(minusU, plusU) * (1.0 / (2.0 * h1u));
     const BpxVector3d dv =
-        BpxMath::VectorBetween(minusV, plusV) * (1.0 / (2.0 * h1v));
+        BpxNsMath::VectorBetween(minusV, plusV) * (1.0 / (2.0 * h1v));
 
     const BpxPoint3d secondUPlus = surface.Value(u + h2u, v);
     const BpxPoint3d secondUMinus = surface.Value(u - h2u, v);
     const BpxPoint3d secondVPlus = surface.Value(u, v + h2v);
     const BpxPoint3d secondVMinus = surface.Value(u, v - h2v);
 
-    if (!BpxMath::IsFinite(secondUPlus) ||
-        !BpxMath::IsFinite(secondUMinus) ||
-        !BpxMath::IsFinite(secondVPlus) ||
-        !BpxMath::IsFinite(secondVMinus))
+    if (!BpxNsMath::IsFinite(secondUPlus) ||
+        !BpxNsMath::IsFinite(secondUMinus) ||
+        !BpxNsMath::IsFinite(secondVPlus) ||
+        !BpxNsMath::IsFinite(secondVMinus))
     {
         return BpxSurfaceDerivative{};
     }
 
     const BpxVector3d duu =
-        BpxMath::Add(BpxMath::VectorBetween(center, secondUPlus),
-                     BpxMath::VectorBetween(center, secondUMinus)) *
+        BpxNsMath::Add(BpxNsMath::VectorBetween(center, secondUPlus),
+                     BpxNsMath::VectorBetween(center, secondUMinus)) *
         (1.0 / (h2u * h2u));
 
     const BpxVector3d dvv =
-        BpxMath::Add(BpxMath::VectorBetween(center, secondVPlus),
-                     BpxMath::VectorBetween(center, secondVMinus)) *
+        BpxNsMath::Add(BpxNsMath::VectorBetween(center, secondVPlus),
+                     BpxNsMath::VectorBetween(center, secondVMinus)) *
         (1.0 / (h2v * h2v));
 
     const BpxPoint3d pp = surface.Value(u + h2u, v + h2v);
@@ -216,15 +220,15 @@ BpxSurfaceDerivative NumericDerivative(const BpxSurface3d& surface,
     const BpxPoint3d mp = surface.Value(u - h2u, v + h2v);
     const BpxPoint3d mm = surface.Value(u - h2u, v - h2v);
 
-    if (!BpxMath::IsFinite(pp) || !BpxMath::IsFinite(pm) ||
-        !BpxMath::IsFinite(mp) || !BpxMath::IsFinite(mm))
+    if (!BpxNsMath::IsFinite(pp) || !BpxNsMath::IsFinite(pm) ||
+        !BpxNsMath::IsFinite(mp) || !BpxNsMath::IsFinite(mm))
     {
         return BpxSurfaceDerivative{};
     }
 
     const BpxVector3d duv =
-        BpxMath::Add(BpxMath::VectorBetween(pm, pp),
-                     BpxMath::VectorBetween(mp, mm)) *
+        BpxNsMath::Add(BpxNsMath::VectorBetween(pm, pp),
+                     BpxNsMath::VectorBetween(mp, mm)) *
         (1.0 / (4.0 * h2u * h2v));
 
     return MakeResult(surface, u, v, center, du, dv, duu, duv, dvv, false);
@@ -252,14 +256,14 @@ BpxSurfaceDerivative BezierDerivative(const BpxBezierSurface& bezier,
 
     for (std::size_t i = 0; i < rows; ++i)
     {
-        const double bu = BpxMath::Bernstein(i, uDegree, u);
-        const double dbu = BpxMath::BernsteinDerivative(i, uDegree, u);
+        const double bu = BpxNsMath::Bernstein(i, uDegree, u);
+        const double dbu = BpxNsMath::BernsteinDerivative(i, uDegree, u);
         const double ddbu = BernsteinSecond(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
-            const double bv = BpxMath::Bernstein(j, vDegree, v);
-            const double dbv = BpxMath::BernsteinDerivative(j, vDegree, v);
+            const double bv = BpxNsMath::Bernstein(j, vDegree, v);
+            const double dbv = BpxNsMath::BernsteinDerivative(j, vDegree, v);
             const double ddbv = BernsteinSecond(j, vDegree, v);
 
             const BpxPoint3d& p = net[i][j];
@@ -303,7 +307,7 @@ BpxSurfaceDerivative BezierDerivative(const BpxBezierSurface& bezier,
 }
 }  // namespace
 
-BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface,
+BpxSurfaceDerivative BpxSurfaceDerivativeAlgo::Evaluate(const BpxSurface3d& surface,
                                               double u,
                                               double v)
 {
@@ -331,9 +335,9 @@ BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface,
         const BpxVector3d& e1 = cylinder->UDirection();
         const BpxVector3d& e2 = cylinder->VDirection();
 
-        const BpxVector3d du = BpxMath::Add(
+        const BpxVector3d du = BpxNsMath::Add(
             e1 * (-radius * sine), e2 * (radius * cosine));
-        const BpxVector3d duu = BpxMath::Add(
+        const BpxVector3d duu = BpxNsMath::Add(
             e1 * (-radius * cosine), e2 * (-radius * sine));
 
         return MakeResult(surface, u, v, cylinder->Value(u, v), du,
@@ -352,11 +356,11 @@ BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface,
         const BpxVector3d& e1 = cone->UDirection();
         const BpxVector3d& e2 = cone->VDirection();
 
-        const BpxVector3d radial = BpxMath::Add(e1 * cosine, e2 * sine);
-        const BpxVector3d tangentDir = BpxMath::Add(e1 * (-sine), e2 * cosine);
+        const BpxVector3d radial = BpxNsMath::Add(e1 * cosine, e2 * sine);
+        const BpxVector3d tangentDir = BpxNsMath::Add(e1 * (-sine), e2 * cosine);
 
         const BpxVector3d du = tangentDir * radius;
-        const BpxVector3d dv = BpxMath::Add(radial * tangent,
+        const BpxVector3d dv = BpxNsMath::Add(radial * tangent,
                                             cone->AxisDirection());
         const BpxVector3d duu = radial * (-radius);
         const BpxVector3d duv = tangentDir * tangent;
@@ -416,23 +420,23 @@ BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface,
         const BpxVector3d& e2 = torus->VDirection();
         const BpxVector3d& axis = torus->AxisDirection();
 
-        const BpxVector3d du = BpxMath::Add(
+        const BpxVector3d du = BpxNsMath::Add(
             e1 * (-radial * sineU), e2 * (radial * cosineU));
 
-        const BpxVector3d dv = BpxMath::Add(
-            BpxMath::Add(e1 * (-minor * sineV * cosineU),
+        const BpxVector3d dv = BpxNsMath::Add(
+            BpxNsMath::Add(e1 * (-minor * sineV * cosineU),
                          e2 * (-minor * sineV * sineU)),
             axis * (minor * cosineV));
 
-        const BpxVector3d duu = BpxMath::Add(
+        const BpxVector3d duu = BpxNsMath::Add(
             e1 * (-radial * cosineU), e2 * (-radial * sineU));
 
-        const BpxVector3d duv = BpxMath::Add(
+        const BpxVector3d duv = BpxNsMath::Add(
             e1 * (minor * sineV * sineU),
             e2 * (-minor * sineV * cosineU));
 
-        const BpxVector3d dvv = BpxMath::Add(
-            BpxMath::Add(e1 * (-minor * cosineV * cosineU),
+        const BpxVector3d dvv = BpxNsMath::Add(
+            BpxNsMath::Add(e1 * (-minor * cosineV * cosineU),
                          e2 * (-minor * cosineV * sineU)),
             axis * (-minor * sineV));
 
@@ -449,3 +453,5 @@ BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface,
     // NURBS / 旋转面 / 扫掠面 / 自定义曲面：数值微分
     return NumericDerivative(surface, u, v);
 }
+}  // namespace BpxNsAlgorithms
+

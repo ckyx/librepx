@@ -49,4 +49,4 @@ BpxHandle<BpxCurve3d> copy = curve->Clone(); // 独立深拷贝
 - `BpxLine3d`：无限直线；
 - `BpxBezier3d`：任意次 Bézier 曲线。
 
-两者都提供 `Clone()`，可直接交给 `BpxEdgeMaker` 或 `BpxTpStorage::CreateEdge`。
+两者都提供 `Clone()`，可直接交给 `BpxTpStorage::CreateEdge` 或 `BpxTpStorage::CreateEdge`。

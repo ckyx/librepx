@@ -1,5 +1,9 @@
 
 #include "BpxTpIndex.h"
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 // 根据 Shell 重建索引
 void BpxTpIndex::Rebuild(const BpxTpShell& shell)
@@ -144,3 +148,5 @@ void BpxTpIndex::Clear() noexcept
     m_CoEdgeFaces.clear();
     m_IndexedShell = nullptr;
 }
+}  // namespace BpxNsShape
+

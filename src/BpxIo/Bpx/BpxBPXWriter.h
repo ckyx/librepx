@@ -14,6 +14,10 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxBPXWriter
 {
@@ -32,4 +36,5 @@ private:
     BpxBPXLog m_Log;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_BPX_WRITER_H_INCLUDED

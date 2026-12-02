@@ -1,9 +1,13 @@
 #include "BpxSphereSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxSphereSurface::BpxSphereSurface(
     const BpxPoint3d& center,
@@ -11,13 +15,13 @@ BpxSphereSurface::BpxSphereSurface(
     : m_Center(center)
     , m_Radius(radius)
 {
-    if (!BpxGeometryMath::IsFinite(center))
+    if (!BpxNsMath::IsFinite(center))
     {
         throw std::invalid_argument(
             "BpxSphereSurface: center is not finite.");
     }
 
-    if (!BpxGeometryMath::IsFinite(radius) || radius <= 0.0)
+    if (!BpxNsMath::IsFinite(radius) || radius <= 0.0)
     {
         throw std::invalid_argument(
             "BpxSphereSurface: radius must be finite and positive.");
@@ -75,13 +79,13 @@ bool BpxSphereSurface::Project(
     constexpr double kTwoPi =
         6.283185307179586476925286766559005768;
 
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
 
     const BpxVector3d offset =
-        BpxGeometryMath::VectorBetween(m_Center, point);
+        BpxNsMath::VectorBetween(m_Center, point);
 
     const double length = offset.Length();
 
@@ -131,3 +135,5 @@ double BpxSphereSurface::Radius() const noexcept
 {
     return m_Radius;
 }
+}  // namespace BpxNsGeometry
+

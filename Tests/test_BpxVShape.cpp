@@ -6,6 +6,20 @@
 //==============================================================================
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxLine3d.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
@@ -371,4 +385,73 @@ TEST(VisualShape, ShellSharedEdgeIsEmittedOnce)
     }
 
     EXPECT_EQ(sharedSegments, 1u);
+}
+
+// VP-01 默认属性：面/边/顶点全开，网格线关闭，线宽与点边长为正
+TEST(VisualShape, PropertyDefaults_AreDocumented)
+{
+    const BpxVShape shape;
+    const BpxVProperty& property = shape.Property();
+
+    EXPECT_TRUE(property.ShowFaces());
+    EXPECT_TRUE(property.ShowLines());
+    EXPECT_TRUE(property.ShowVertices());
+    EXPECT_FALSE(property.ShowMeshLines());
+    EXPECT_FLOAT_EQ(property.LineWidth(), 1.0f);
+    EXPECT_FLOAT_EQ(property.VertexPointSize(), 7.0f);
+
+    // 颜色分量都在 [0,1]
+    for (const BpxVec3f* color : {&property.FaceColor(), &property.LineColor(),
+                                  &property.VertexColor(), &property.MeshLineColor()})
+    {
+        EXPECT_GE(color->X, 0.0f);
+        EXPECT_GE(color->Y, 0.0f);
+        EXPECT_GE(color->Z, 0.0f);
+        EXPECT_LE(color->X, 1.0f);
+        EXPECT_LE(color->Y, 1.0f);
+        EXPECT_LE(color->Z, 1.0f);
+    }
+}
+
+// VP-02 SetProperty 整体替换且不触发几何重建
+TEST(VisualShape, SetProperty_ReplacesAppearanceOnly)
+{
+    SquareFixture fixture;
+    BpxVShape shape(fixture.wire, 8);
+
+    const std::size_t lineBefore = shape.LineVertexCount();
+
+    BpxVProperty property;
+    property.SetShowFaces(false);
+    property.SetShowMeshLines(true);
+    property.SetLineColor(BpxVec3f(1.0f, 0.0f, 0.0f));
+    property.SetLineWidth(3.0f);
+
+    shape.SetProperty(property);
+
+    EXPECT_FALSE(shape.Property().ShowFaces());
+    EXPECT_TRUE(shape.Property().ShowMeshLines());
+    EXPECT_FLOAT_EQ(shape.Property().LineColor().X, 1.0f);
+    EXPECT_FLOAT_EQ(shape.Property().LineWidth(), 3.0f);
+
+    // 几何没动
+    EXPECT_EQ(shape.LineVertexCount(), lineBefore);
+}
+
+// VP-03 Rebuild 后属性保留
+TEST(VisualShape, PropertySurvivesRebuild)
+{
+    SquareFixture fixture;
+
+    BpxVShape shape(fixture.wire, 8);
+
+    BpxVProperty property;
+    property.SetShowVertices(false);
+    property.SetVertexColor(BpxVec3f(0.0f, 1.0f, 0.0f));
+    shape.SetProperty(property);
+
+    shape.Rebuild(fixture.wire, 16);
+
+    EXPECT_FALSE(shape.Property().ShowVertices());
+    EXPECT_FLOAT_EQ(shape.Property().VertexColor().Y, 1.0f);
 }

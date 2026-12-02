@@ -53,16 +53,16 @@ BpxCurve3d ──┘
 
 ## 创建方式
 
-- `BpxCoEdgeMaker(start, end, reversed)`：自建直线边 + 共边。
-- `BpxCoEdgeMaker(edgeShape, orientation)`：复用已有边形状（跨图），新图中共边持有边句柄。
+- `BpxTpStorage::CreateCoEdge(start, end, reversed)`：自建直线边 + 共边。
+- `BpxTpStorage::CreateCoEdge(edgeShape, orientation)`：复用已有边形状（跨图），新图中共边持有边句柄。
 - 内部：`BpxTpStorage::CreateCoEdge(edgeHandleOrRef, orientation)`。
 
 ## 用法
 
 ```cpp
-BpxEdgeMaker edgeMaker(BpxPoint3d(0.0, 0.0, 0.0),
+BpxTpStorage::CreateEdge edgeMaker(BpxPoint3d(0.0, 0.0, 0.0),
                        BpxPoint3d(10.0, 0.0, 0.0));
-BpxCoEdgeMaker maker(edgeMaker.Shape(), BpxOrientation::Reversed);
+BpxTpStorage::CreateCoEdge maker(edgeMaker.Shape(), BpxOrientation::Reversed);
 
 BpxResult<BpxShape> result = maker.Make();
 if (result.IsOk())

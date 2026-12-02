@@ -14,6 +14,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxNurbsCurve2d final : public BpxCurve2d
 {
@@ -47,4 +51,5 @@ private:
     std::size_t m_Degree;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_NURBSCURVE2D_H_INCLUDED

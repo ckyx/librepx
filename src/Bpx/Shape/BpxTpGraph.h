@@ -6,6 +6,10 @@
 #include "BpxTolerance.h"
 #include "BpxTpStorage.h"
 #include "BpxTpIndex.h"
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 class BpxTpGraph final : public BpxRefCounted
 {
@@ -34,4 +38,5 @@ private:
     BpxTpIndex m_Index;
 };
 
+}  // namespace BpxNsShape
 #endif // __BpxShapeRep_H__

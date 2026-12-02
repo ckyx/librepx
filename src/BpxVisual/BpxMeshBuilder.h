@@ -9,20 +9,18 @@
  *   GL 的 DrawArrays(GL_TRIANGLES) 一一对应，不需要额外的索引缓冲。
  *
  * @par 三角化策略
- *   显示三角化只有一份实现：`bpx::visual::TessellateFaceForDisplay`
- *   （见 BpxDisplayTessellator.h）——
+ *   显示三角化与 STL 导出共用同一份实现：`BpxIncrementalMesh`。屏幕上看到的
+ *   三角就是导出的三角，不会出现"STL 正常、画面缺一半"这类两套口径不一致。
  *
- *   - 平面（含偏差小于弦高容差的面）走参数域耳切，三角形数接近最少；
- *   - 参数曲面在 UV 域铺规则网格，每格沿对角线一分为二，可展面自然退化成
- *     直纹条带，曲率大的地方按弦高加密；
- *   - 裁剪在参数域精确求交，孔口/咬口边线贴着真实裁剪曲线；
- *   - 法向取曲面解析法向，网格规整 + 解析法向 = 未平滑就已经光滑。
+ *   - 平面走参数域耳切，圆形端面/圆环走圆心放射；
+ *   - 参数曲面按曲率铺方格，零曲率方向退化成直纹条带（只留一排三角）；
+ *   - 裁剪在参数域求交，孔口/咬口边线贴着真实裁剪曲线；
+ *   - 顶点法向取曲面解析法向，网格规整 + 解析法向 = 未平滑就已经光滑。
  *
- *   任何一步不成立时回退到产品网格化 `BpxIncrementalMesh`，保证最坏情况下
- *   三角形不如上面规整，但绝不会缺面。
+ *   实体按外壳 + 全部内壳逐壳网化后合并，薄壁件的另一侧壁与孔腔不会丢。
  *
  * @par 绕序与法向
- *   三角形绕序与解析法向一致，调用方可以直接开背面剔除。
+ *   三角形绕序与面法向（含 REVERSED 朝向）一致，调用方可以直接开背面剔除。
  *
  * @par 单位
  *   沿用库内约定，全部为毫米。
@@ -38,6 +36,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 class BpxMeshBuilder final
 {
@@ -70,7 +72,7 @@ public:
      * @param linearDeflection 弦高容差（mm），必须为正，默认 0.1
      * @param segmentsPerEdge  参数曲面每轴的基准段数（下限 4），默认 16
      * @return 网格数据；没有面或所有面都退化时 HasGeometry 为 false
-     * @note  只遍历外边界壳，内壳（孔洞）尚未支持
+     * @note  遍历外壳 + 全部内壳，薄壁件两侧都出三角
      */
     static BpxTriangleMesh FromSolid(
         const BpxTpSolid& solid,
@@ -81,4 +83,5 @@ private:
     BpxMeshBuilder() = delete;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_MESHBUILDER_H_INCLUDED

@@ -1,6 +1,10 @@
 #include "BpxSTEPLog.h"
 
 #include <sstream>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 void BpxSTEPLog::Clear()
 {
@@ -87,3 +91,5 @@ std::string BpxSTEPLog::ToString() const
     }
     return stream.str();
 }
+}  // namespace BpxNsIo
+

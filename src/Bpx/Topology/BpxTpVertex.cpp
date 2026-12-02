@@ -7,6 +7,10 @@
 #include "BpxVector3d.h"
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpVertex::BpxTpVertex(
     const BpxPoint3d& point,
@@ -73,3 +77,5 @@ bool BpxTpVertex::IsCoincident(
 
     return tolerance > 0.0 ? distance <= tolerance : distance == 0.0;
 }
+}  // namespace BpxNsTopology
+

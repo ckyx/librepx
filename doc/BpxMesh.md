@@ -82,10 +82,10 @@
 
 ```cpp
 #include "BpxMesh.h"
-#include "BpxVisualShape.h"
+#include "BpxVShape.h"
 #include "BpxViewer.h"
 
-BpxVisualShape visual(solid.Shape(), 16, 0.1);
+BpxVShape visual(solid, 16, 0.1);
 const BpxTriangleMesh& mesh = visual.Mesh;
 
 if (mesh.HasGeometry)

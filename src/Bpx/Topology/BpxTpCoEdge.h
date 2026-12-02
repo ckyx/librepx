@@ -6,6 +6,10 @@
 #include "BpxHandle.h"
 #include "BpxTpEdge.h"
 #include "BpxTpShape.h"
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 共边标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using CoEdgeId = BpxId;
@@ -81,5 +85,6 @@ private:
     BpxHandle<BpxCurve2d> m_PCurve;
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_COEDGE_H_INCLUDED
 

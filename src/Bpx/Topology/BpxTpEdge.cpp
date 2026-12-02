@@ -7,6 +7,10 @@
 #include <cmath>
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 namespace
 {
@@ -167,3 +171,5 @@ BpxPoint3d BpxTpEdge::EndPoint() const
                ? m_Curve->Value(m_LastPm)
                : m_Curve->Value(m_FirstPm);
 }
+}  // namespace BpxNsTopology
+

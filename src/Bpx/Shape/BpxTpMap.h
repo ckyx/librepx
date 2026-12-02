@@ -46,6 +46,10 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 /**
  * @brief 一类拓扑实体的容器
@@ -165,4 +169,5 @@ private:
     const char* m_EntityName;  ///< 静态字符串，不持有所有权
 };
 
+}  // namespace BpxNsShape
 #endif  // BPX_SHAPE_TPMAP_H_INCLUDED

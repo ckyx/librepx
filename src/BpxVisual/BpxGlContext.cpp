@@ -10,6 +10,10 @@
 #include <GLFW/glfw3.h>
 
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 namespace
 {
@@ -42,7 +46,7 @@ struct BpxGlContext::Impl
 {
     GLFWwindow* Window = nullptr;
     WindowHandles Handles;
-    bpxgl::GlFunctions Functions;
+    BpxNsVisual::GlFunctions Functions;
     std::string DriverInfo;
 };
 
@@ -93,10 +97,10 @@ BpxGlContext::BpxGlContext(const BpxGlContextOptions& options) : m_Impl(new Impl
         throw std::runtime_error(loadError);
     }
 
-    const bpxgl::GlFunctions& gl = m_Impl->Functions;
-    m_Impl->DriverInfo = std::string(gl.GetString(bpxgl::GL_VENDOR)) + " / " +
-                         gl.GetString(bpxgl::GL_RENDERER) + " / " +
-                         gl.GetString(bpxgl::GL_VERSION);
+    const BpxNsVisual::GlFunctions& gl = m_Impl->Functions;
+    m_Impl->DriverInfo = std::string(gl.GetString(BpxNsVisual::GL_VENDOR)) + " / " +
+                         gl.GetString(BpxNsVisual::GL_RENDERER) + " / " +
+                         gl.GetString(BpxNsVisual::GL_VERSION);
 
     m_Impl->Handles.Window = m_Impl->Window;
 
@@ -206,12 +210,30 @@ int BpxGlContext::FramebufferHeight() const
     return height;
 }
 
+int BpxGlContext::WindowWidth() const
+{
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(m_Impl->Window, &width, &height);
+
+    return width;
+}
+
+int BpxGlContext::WindowHeight() const
+{
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(m_Impl->Window, &width, &height);
+
+    return height;
+}
+
 void BpxGlContext::MakeCurrent()
 {
     glfwMakeContextCurrent(m_Impl->Window);
 }
 
-const bpxgl::GlFunctions& BpxGlContext::Functions() const
+const BpxNsVisual::GlFunctions& BpxGlContext::Functions() const
 {
     return m_Impl->Functions;
 }
@@ -240,3 +262,5 @@ void BpxGlContext::SetKeyHandler(BpxKeyHandler handler)
 {
     m_Impl->Handles.Key = std::move(handler);
 }
+}  // namespace BpxNsVisual
+

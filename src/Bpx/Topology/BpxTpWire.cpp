@@ -4,6 +4,10 @@
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpWire::BpxTpWire(BpxId id, BpxGraphToken graphToken)
     : BpxTpShape(BpxShapeType::Wire, id, BpxOrientation::Forward, graphToken)
@@ -104,3 +108,5 @@ void BpxTpWire::Reverse()
 
     BpxTpShape::Reverse();
 }
+}  // namespace BpxNsTopology
+

@@ -10,19 +10,28 @@
 #ifndef BPX_MESH_SAMPLING_H_INCLUDED
 #define BPX_MESH_SAMPLING_H_INCLUDED
 
-#include "BpxMeshStatus.h"
+#include "BpxCore.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxPoint3d.h"
 
 #include <cstddef>
+#include <string>
 #include <unordered_map>
 #include <vector>
+#include "BpxNs.h"
 
-class BpxCurve3d;
-class BpxTpCoEdge;
-class BpxTpEdge;
-
-namespace bpx::mesh
+namespace BpxNsGeometry { class BpxCurve3d; }
+namespace BpxNsGeometry { class BpxSurface3d; }
+namespace BpxNsTopology { class BpxTpCoEdge; }
+namespace BpxNsTopology { class BpxTpEdge; }
+namespace BpxNsTopology { class BpxTpFace; }
+namespace BpxNsTopology { class BpxTpShell; }
+namespace BpxNsTopology { class BpxTpWire; }
+namespace BpxNsMesh
 {
+
 /// 一条边的规范采样：points 与 parameters 逐位配对
 struct BpxEdgeSamples
 {
@@ -80,6 +89,91 @@ private:
     double m_Angular;
     std::unordered_map<const BpxTpEdge*, Entry> m_Cache;
 };
-}  // namespace bpx::mesh
 
+
+class BpxRingPreparer
+{
+public:
+    double SurfaceProjectionTolerance(const BpxSurface3d& surface,
+                                      double linearDeflection,
+                                      const BpxNsMeshDetail::ParamWindow& window) const;
+
+    bool AppendWireRing(const BpxTpWire& wire,
+                        const BpxSurface3d& surface,
+                        BpxEdgeSampler& sampler,
+                        double periodU,
+                        double periodV,
+                        double projectionTolerance,
+                        const BpxNsMeshDetail::ParamWindow& window,
+                        BpxNsMeshDetail::RingData& ring,
+                        BpxMeshStatus& status) const;
+
+    void AppendRingsToMesh(BpxNsMeshDetail::FaceData& data,
+                           std::vector<BpxNsMeshDetail::RingData>& rings) const;
+
+private:
+    bool ClosestParameter(const BpxSurface3d& surface,
+                          const BpxPoint3d& point,
+                          const BpxNsMeshDetail::ParamWindow& window,
+                          double& bestU,
+                          double& bestV,
+                          double& residual) const;
+};
+
+struct BpxSeamIssue
+{
+    const BpxTpEdge* Edge = nullptr;
+    BpxId EdgeId = 0;
+    std::string Message;
+};
+
+class BpxSeamReport
+{
+public:
+    std::size_t SharedEdgeCount = 0;
+    std::vector<BpxSeamIssue> Issues;
+
+    bool IsValid() const noexcept { return Issues.empty(); }
+    std::size_t IssueCount() const noexcept { return Issues.size(); }
+
+    std::string ToString() const;
+};
+
+class BpxSeamRegistry
+{
+public:
+    void Build(const BpxTpShell& shell);
+    void Build(const std::vector<const BpxTpFace*>& faces);
+
+    std::size_t SharedEdgeCount() const noexcept { return m_Shared.size(); }
+
+    /// 只核对采样器层
+    BpxSeamReport Validate(BpxEdgeSampler& sampler) const;
+
+    /// 核对实际面网格在共享边上的边界段集合
+    BpxSeamReport ValidateMeshes(
+        BpxEdgeSampler& sampler,
+        double linearDeflection,
+        const std::unordered_map<const BpxTpFace*, const BpxMesh*>& meshes) const;
+
+private:
+    struct Use
+    {
+        const BpxTpFace* Face = nullptr;
+        const BpxTpCoEdge* CoEdge = nullptr;
+    };
+
+    void AddWire(const BpxTpFace& face, const BpxTpWire& wire);
+
+private:
+    std::unordered_map<const BpxTpEdge*, std::vector<Use>> m_Uses;
+    std::vector<const BpxTpEdge*> m_Shared;
+};
+
+// 便利别名：接缝报告属于网格会话的对外结果，调用方按全局名使用
+using BpxSeamIssue = BpxNsMesh::BpxSeamIssue;
+using BpxSeamReport = BpxNsMesh::BpxSeamReport;
+using BpxSeamRegistry = BpxNsMesh::BpxSeamRegistry;
+
+}  // namespace BpxNsMesh
 #endif  // BPX_MESH_SAMPLING_H_INCLUDED

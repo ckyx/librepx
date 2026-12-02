@@ -16,6 +16,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxBPXByteWriter
 {
@@ -313,4 +317,5 @@ private:
     std::string m_Error;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_BPX_STREAM_H_INCLUDED

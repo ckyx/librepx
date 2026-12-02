@@ -6,6 +6,10 @@
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxCircle2d::BpxCircle2d(const BpxPoint2d& center,
                          double radius,
@@ -64,3 +68,5 @@ bool BpxCircle2d::IsClockwise() const noexcept
 {
     return m_Clockwise;
 }
+}  // namespace BpxNsGeometry
+

@@ -24,6 +24,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 复合体的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using CompoundId = BpxId;
@@ -87,4 +91,5 @@ private:
     std::vector<BpxHandle<BpxTpShape>> m_Shapes;
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_COMPOUND_H_INCLUDED

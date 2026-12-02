@@ -53,6 +53,10 @@
 #include <functional>
 #include <type_traits>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 enum class BpxBorrowTag
 {
@@ -332,18 +336,19 @@ BpxHandle<T> BpxMakeHandle(Args&&... args)
     return BpxHandle<T>(new T(std::forward<Args>(args)...));
 }
 
+}  // namespace BpxNsFoundation
+
 namespace std
 {
 
 template <class T>
-struct hash<BpxHandle<T>>
+struct hash<BpxNsFoundation::BpxHandle<T>>
 {
-    std::size_t operator()(const BpxHandle<T>& handle) const noexcept
+    std::size_t operator()(const BpxNsFoundation::BpxHandle<T>& handle) const noexcept
     {
         return std::hash<const void*>()(static_cast<const void*>(handle.Get()));
     }
 };
 
 }  // namespace std
-
 #endif // BPX_COMMON_HANDLE_H_INCLUDED

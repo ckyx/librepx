@@ -8,6 +8,10 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -31,7 +35,7 @@ bool BoxesOverlap(const BpxSurfacePatchBox& a,
 }
 }  // namespace
 
-BpxIntersectPairResult BpxIntersectPairAlgo(
+BpxIntersectPairResult BpxIntersectPairAlgo::Compute(
     const std::vector<BpxSurfacePatchBox>& boxes,
     const BpxIntersectPairOptions& options)
 {
@@ -113,7 +117,7 @@ BpxIntersectPairResult BpxIntersectPairAlgo(
     return result;
 }
 
-BpxIntersectPairResult BpxIntersectPairAlgo(
+BpxIntersectPairResult BpxIntersectPairAlgo::Compute(
     const std::vector<BpxSurfacePatch>& patches,
     const BpxIntersectPairOptions& options)
 {
@@ -124,7 +128,9 @@ BpxIntersectPairResult BpxIntersectPairAlgo(
     boxes.reserve(patches.size());
 
     for (const BpxSurfacePatch& patch : patches)
-        boxes.push_back(BpxSurfacePatchBoxAlgo(patch, samples));
+        boxes.push_back(BpxIntersectSupportAlgo::PatchBox(patch, samples));
 
-    return BpxIntersectPairAlgo(boxes, options);
+    return BpxIntersectPairAlgo::Compute(boxes, options);
 }
+}  // namespace BpxNsAlgorithms
+

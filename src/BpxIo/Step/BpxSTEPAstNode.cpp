@@ -1,6 +1,10 @@
 #include "BpxSTEPAstNode.h"
 
 #include <cstdlib>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 BpxSTEPValue BpxSTEPValue::MakeNull()
 {
@@ -160,3 +164,5 @@ BpxId BpxSTEPValue::AsReference(BpxId fallback) const
     }
     return fallback;
 }
+}  // namespace BpxNsIo
+

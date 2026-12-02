@@ -23,6 +23,10 @@
 #include "BpxSurface3d.h"
 
 #include <memory>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxPlaneSurface final : public BpxSurface3d
 {
@@ -92,4 +96,5 @@ private:
     BpxVector3d m_Normal;      ///< 构造期算好的单位法向
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_PLANESURFACE_H_INCLUDED

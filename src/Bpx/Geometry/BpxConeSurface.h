@@ -30,6 +30,10 @@
 #define BPX_GEOMETRY_CONESURFACE_H_INCLUDED
 
 #include "BpxSurface3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxConeSurface final : public BpxSurface3d
 {
@@ -99,4 +103,5 @@ private:
     double m_Tangent = 0.0;       ///< tan α
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_CONESURFACE_H_INCLUDED

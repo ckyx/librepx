@@ -3,8 +3,9 @@
  * @brief   入口点加载表的实现
  */
 #include "BpxGlFunctions.h"
+#include "BpxNs.h"
 
-namespace bpxgl
+namespace BpxNsVisual
 {
 
 namespace
@@ -43,6 +44,7 @@ bool GlFunctions::Load(void* (*getProcAddress)(const char*), std::string& error)
     BPXGL_LOAD(DepthFunc, "glDepthFunc");
     BPXGL_LOAD(CullFace, "glCullFace");
     BPXGL_LOAD(PolygonOffset, "glPolygonOffset");
+    BPXGL_LOAD(PolygonMode, "glPolygonMode");
 
     BPXGL_LOAD(GenVertexArrays, "glGenVertexArrays");
     BPXGL_LOAD(BindVertexArray, "glBindVertexArray");
@@ -90,5 +92,5 @@ bool GlFunctions::Load(void* (*getProcAddress)(const char*), std::string& error)
 }
 
 #undef BPXGL_LOAD
+}  // namespace BpxNsVisual
 
-}  // namespace bpxgl

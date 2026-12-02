@@ -1,9 +1,13 @@
 #include "BpxRevolutionSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 namespace
 {
@@ -17,14 +21,14 @@ BpxRevolutionSurface::BpxRevolutionSurface(
     const BpxVector3d& axisDirection)
     : m_AxisOrigin(axisOrigin)
 {
-    if (!BpxGeometryMath::IsFinite(axisOrigin))
+    if (!BpxNsMath::IsFinite(axisOrigin))
     {
         throw std::invalid_argument(
             "BpxRevolutionSurface: axis origin is not finite.");
     }
 
-    if (!BpxGeometryMath::IsFinite(axisDirection) ||
-        axisDirection.Length() <= BpxGeometryMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(axisDirection) ||
+        axisDirection.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxRevolutionSurface: axis direction must be finite and non-zero.");
@@ -43,7 +47,7 @@ BpxRevolutionSurface::BpxRevolutionSurface(
 
 BpxPoint3d BpxRevolutionSurface::Value(double u, double v) const
 {
-    return BpxGeometryMath::RotatePoint(
+    return BpxNsMath::RotatePoint(
         m_Profile->Value(u),
         m_AxisOrigin,
         m_AxisDirection,
@@ -57,9 +61,9 @@ BpxVector3d BpxRevolutionSurface::Normal(double u, double v) const
     const BpxPoint3d vPlus = Value(u, v + kDifferenceStep);
     const BpxPoint3d vMinus = Value(u, v - kDifferenceStep);
 
-    const BpxVector3d partialU = BpxGeometryMath::VectorBetween(
+    const BpxVector3d partialU = BpxNsMath::VectorBetween(
         uMinus, uPlus) * (1.0 / (2.0 * kDifferenceStep));
-    const BpxVector3d partialV = BpxGeometryMath::VectorBetween(
+    const BpxVector3d partialV = BpxNsMath::VectorBetween(
         vMinus, vPlus) * (1.0 / (2.0 * kDifferenceStep));
 
     return partialU.Cross(partialV).Normalized();
@@ -93,7 +97,7 @@ bool BpxRevolutionSurface::Project(
         6.283185307179586476925286766559005768;
     constexpr int kSearchSamples = 1024;
 
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
@@ -106,22 +110,22 @@ bool BpxRevolutionSurface::Project(
     ParameterDomain(uMin, uMax, vMin, vMax);
 
     const BpxVector3d e1 =
-        BpxGeometryMath::AnyPerpendicularUnit(m_AxisDirection);
+        BpxNsMath::AnyPerpendicularUnit(m_AxisDirection);
     const BpxVector3d e2 = m_AxisDirection.Cross(e1);
 
     const BpxVector3d offset =
-        BpxGeometryMath::VectorBetween(m_AxisOrigin, point);
+        BpxNsMath::VectorBetween(m_AxisOrigin, point);
 
     const double axialPoint =
-        BpxGeometryMath::Dot(offset, m_AxisDirection);
+        BpxNsMath::Dot(offset, m_AxisDirection);
 
-    const BpxVector3d radialPoint = BpxGeometryMath::Add(
+    const BpxVector3d radialPoint = BpxNsMath::Add(
         offset, m_AxisDirection * (-axialPoint));
 
     const double radialLengthPoint = radialPoint.Length();
     const double anglePoint = std::atan2(
-        BpxGeometryMath::Dot(radialPoint, e2),
-        BpxGeometryMath::Dot(radialPoint, e1));
+        BpxNsMath::Dot(radialPoint, e2),
+        BpxNsMath::Dot(radialPoint, e1));
 
     // 在 profile 参数域上稠密搜索，使 (轴向, 径向长度) 最接近目标点。
     double bestScore = 1e300;
@@ -136,18 +140,18 @@ bool BpxRevolutionSurface::Project(
 
         const BpxPoint3d profilePoint = Value(sampleU, 0.0);
 
-        if (!BpxGeometryMath::IsFinite(profilePoint))
+        if (!BpxNsMath::IsFinite(profilePoint))
         {
             continue;
         }
 
         const BpxVector3d profileOffset =
-            BpxGeometryMath::VectorBetween(m_AxisOrigin, profilePoint);
+            BpxNsMath::VectorBetween(m_AxisOrigin, profilePoint);
 
         const double axial =
-            BpxGeometryMath::Dot(profileOffset, m_AxisDirection);
+            BpxNsMath::Dot(profileOffset, m_AxisDirection);
 
-        const BpxVector3d radial = BpxGeometryMath::Add(
+        const BpxVector3d radial = BpxNsMath::Add(
             profileOffset, m_AxisDirection * (-axial));
 
         const double radialLength = radial.Length();
@@ -163,8 +167,8 @@ bool BpxRevolutionSurface::Project(
             bestU = sampleU;
             bestRadialLength = radialLength;
             bestAngle = std::atan2(
-                BpxGeometryMath::Dot(radial, e2),
-                BpxGeometryMath::Dot(radial, e1));
+                BpxNsMath::Dot(radial, e2),
+                BpxNsMath::Dot(radial, e1));
         }
     }
 
@@ -218,3 +222,5 @@ const BpxVector3d& BpxRevolutionSurface::AxisDirection() const noexcept
 {
     return m_AxisDirection;
 }
+}  // namespace BpxNsGeometry
+

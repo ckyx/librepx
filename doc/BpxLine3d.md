@@ -54,7 +54,7 @@ line.Value(-1.0);   // (-10, 0, 0)
 交给 Maker/拓扑层时使用句柄：
 
 ```cpp
-BpxEdgeMaker maker(line, 0.0, 1.0);   // Maker 内部 Clone 曲线
+BpxTpStorage::CreateEdge maker(line, 0.0, 1.0);   // Maker 内部 Clone 曲线
 // 或
 BpxTpStorage storage;
 BpxTpEdge& edge = storage.CreateEdge(

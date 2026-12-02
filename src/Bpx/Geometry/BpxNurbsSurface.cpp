@@ -1,6 +1,6 @@
 #include "BpxNurbsSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +8,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 namespace
 {
@@ -29,7 +33,7 @@ void ValidateKnots(
 
     for (double knot : knots)
     {
-        if (!BpxGeometryMath::IsFinite(knot))
+        if (!BpxNsMath::IsFinite(knot))
         {
             throw std::invalid_argument(
                 std::string("BpxNurbsSurface: ") + label +
@@ -186,7 +190,7 @@ BpxNurbsSurface::BpxNurbsSurface(
 
         for (const BpxPoint3d& point : row)
         {
-            if (!BpxGeometryMath::IsFinite(point))
+            if (!BpxNsMath::IsFinite(point))
             {
                 throw std::invalid_argument(
                     "BpxNurbsSurface: control point coordinate is not finite.");
@@ -195,7 +199,7 @@ BpxNurbsSurface::BpxNurbsSurface(
 
         for (double weight : m_Weights[i])
         {
-            if (!BpxGeometryMath::IsFinite(weight) || weight <= 0.0)
+            if (!BpxNsMath::IsFinite(weight) || weight <= 0.0)
             {
                 throw std::invalid_argument(
                     "BpxNurbsSurface: weights must be finite and positive.");
@@ -212,9 +216,9 @@ BpxPoint3d BpxNurbsSurface::Value(double u, double v) const
     const std::size_t rows = m_ControlNet.size();
     const std::size_t columns = m_ControlNet.front().size();
 
-    const double uClamped = BpxGeometryMath::Clamp(
+    const double uClamped = BpxNsMath::Clamp(
         u, m_UKnots[m_UDegree], m_UKnots[rows]);
-    const double vClamped = BpxGeometryMath::Clamp(
+    const double vClamped = BpxNsMath::Clamp(
         v, m_VKnots[m_VDegree], m_VKnots[columns]);
 
     const std::size_t spanU =
@@ -282,9 +286,9 @@ BpxVector3d BpxNurbsSurface::Normal(double u, double v) const
     const BpxPoint3d vPlus = Value(u, v + stepV);
     const BpxPoint3d vMinus = Value(u, v - stepV);
 
-    const BpxVector3d partialU = BpxGeometryMath::VectorBetween(
+    const BpxVector3d partialU = BpxNsMath::VectorBetween(
         uMinus, uPlus) * (1.0 / (2.0 * stepU));
-    const BpxVector3d partialV = BpxGeometryMath::VectorBetween(
+    const BpxVector3d partialV = BpxNsMath::VectorBetween(
         vMinus, vPlus) * (1.0 / (2.0 * stepV));
 
     return partialU.Cross(partialV).Normalized();
@@ -312,7 +316,7 @@ bool BpxNurbsSurface::Project(
     double& u,
     double& v) const
 {
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
@@ -343,7 +347,7 @@ bool BpxNurbsSurface::Project(
                 (static_cast<double>(j) /
                  static_cast<double>(kSeedSamples - 1));
 
-            const BpxVector3d delta = BpxGeometryMath::VectorBetween(
+            const BpxVector3d delta = BpxNsMath::VectorBetween(
                 point, Value(seedU, seedV));
 
             const double distance = delta.Length();
@@ -386,7 +390,7 @@ bool BpxNurbsSurface::Project(
     double currentU = bestU;
     double currentV = bestV;
 
-    BpxVector3d residual = BpxGeometryMath::VectorBetween(
+    BpxVector3d residual = BpxNsMath::VectorBetween(
         point, Value(currentU, currentV));
 
     double residualLength = residual.Length();
@@ -405,17 +409,17 @@ bool BpxNurbsSurface::Project(
         const BpxPoint3d vPlus = Value(currentU, currentV + stepV);
         const BpxPoint3d vMinus = Value(currentU, currentV - stepV);
 
-        const BpxVector3d partialU = BpxGeometryMath::VectorBetween(
+        const BpxVector3d partialU = BpxNsMath::VectorBetween(
             uMinus, uPlus) * (1.0 / (2.0 * stepU));
-        const BpxVector3d partialV = BpxGeometryMath::VectorBetween(
+        const BpxVector3d partialV = BpxNsMath::VectorBetween(
             vMinus, vPlus) * (1.0 / (2.0 * stepV));
 
-        const double a = BpxGeometryMath::Dot(partialU, partialU);
-        const double b = BpxGeometryMath::Dot(partialU, partialV);
-        const double c = BpxGeometryMath::Dot(partialV, partialV);
+        const double a = BpxNsMath::Dot(partialU, partialU);
+        const double b = BpxNsMath::Dot(partialU, partialV);
+        const double c = BpxNsMath::Dot(partialV, partialV);
 
-        const double g = BpxGeometryMath::Dot(partialU, residual);
-        const double h = BpxGeometryMath::Dot(partialV, residual);
+        const double g = BpxNsMath::Dot(partialU, residual);
+        const double h = BpxNsMath::Dot(partialV, residual);
 
         const double determinant = a * c - b * b;
 
@@ -438,12 +442,12 @@ bool BpxNurbsSurface::Project(
 
         for (int attempt = 0; attempt < 8; ++attempt)
         {
-            const double candidateU = BpxGeometryMath::Clamp(
+            const double candidateU = BpxNsMath::Clamp(
                 currentU - step * deltaU, uMin, uMax);
-            const double candidateV = BpxGeometryMath::Clamp(
+            const double candidateV = BpxNsMath::Clamp(
                 currentV - step * deltaV, vMin, vMax);
 
-            BpxVector3d candidateResidual = BpxGeometryMath::VectorBetween(
+            BpxVector3d candidateResidual = BpxNsMath::VectorBetween(
                 point, Value(candidateU, candidateV));
 
             const double candidateLength = candidateResidual.Length();
@@ -528,3 +532,5 @@ const std::vector<double>& BpxNurbsSurface::VKnots() const noexcept
 {
     return m_VKnots;
 }
+}  // namespace BpxNsGeometry
+

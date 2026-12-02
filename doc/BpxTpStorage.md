@@ -91,5 +91,5 @@ BpxTpCoEdge& coEdge = storage.CreateCoEdge(edge, BpxOrientation::Forward);
 storage.AddCoEdge(wire, coEdge);
 ```
 
-公开建模路径见 [BpxMakers.md](BpxMakers.md)：Maker 会自建 `BpxTpGraph` 并把结果包成
+公开建模路径见 [BpxMakeShape.md](BpxMakeShape.md)：Maker 会自建 `BpxTpGraph` 并把结果包成
 `BpxShape`。

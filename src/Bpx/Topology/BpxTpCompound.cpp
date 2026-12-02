@@ -3,6 +3,10 @@
 
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpCompound::BpxTpCompound(BpxId id, BpxGraphToken graphToken)
     : BpxTpShape(BpxShapeType::Compound, id, BpxOrientation::Forward, graphToken)
@@ -79,3 +83,5 @@ void BpxTpCompound::Reverse()
     // 子形状是共享的，级联翻转会改变其他引用者看到的朝向，因此只翻自身标记。
     BpxTpShape::Reverse();
 }
+}  // namespace BpxNsTopology
+

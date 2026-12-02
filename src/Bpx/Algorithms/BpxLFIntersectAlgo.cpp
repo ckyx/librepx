@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -56,7 +60,7 @@ bool ProjectHit(const BpxSurface3d& surface,
                 double& v)
 {
     const BpxSurfacePointProjection projection =
-        BpxProjectPointOnSurfaceAlgo(surface, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(surface, point, tolerance);
 
     if (!projection.Valid)
         return false;
@@ -75,7 +79,7 @@ BpxLFIntersectResult IntersectPlane(const BpxLine3d& line,
 
     const BpxVector3d normal = plane.NormalDirection();
     const BpxVector3d& direction = line.Direction();
-    const double denominator = BpxMath::Dot(normal, direction);
+    const double denominator = BpxNsMath::Dot(normal, direction);
 
     const double directionLength = direction.Length();
     const double normalDot = denominator / directionLength;
@@ -84,16 +88,16 @@ BpxLFIntersectResult IntersectPlane(const BpxLine3d& line,
     {
         // 平行于平面：再看直线起点到平面的有符号距离
         const BpxVector3d offset =
-            BpxMath::VectorBetween(plane.Origin(), line.Origin());
-        const double signedDistance = BpxMath::Dot(normal, offset);
+            BpxNsMath::VectorBetween(plane.Origin(), line.Origin());
+        const double signedDistance = BpxNsMath::Dot(normal, offset);
 
         if (std::abs(signedDistance) <= tolerance.linear)
         {
             result.Status = BpxIntersectStatus::Coincident;
             result.LineOnSurface = true;
 
-            const double u = BpxMath::Dot(offset, plane.UDirection());
-            const double v = BpxMath::Dot(offset, plane.VDirection());
+            const double u = BpxNsMath::Dot(offset, plane.UDirection());
+            const double v = BpxNsMath::Dot(offset, plane.VDirection());
 
             AppendHit(result, line.Origin(), 0.0, u, v, tolerance);
             return result;
@@ -104,8 +108,8 @@ BpxLFIntersectResult IntersectPlane(const BpxLine3d& line,
     }
 
     const BpxVector3d offset =
-        BpxMath::VectorBetween(plane.Origin(), line.Origin());
-    const double parameter = -BpxMath::Dot(normal, offset) / denominator;
+        BpxNsMath::VectorBetween(plane.Origin(), line.Origin());
+    const double parameter = -BpxNsMath::Dot(normal, offset) / denominator;
     const BpxPoint3d point = line.Value(parameter);
 
     double u = 0.0;
@@ -137,20 +141,20 @@ BpxLFIntersectResult IntersectCylinder(const BpxLine3d& line,
     //   m(t) = P(t) - Origin = (m0 - (m0·a)a) + t(D - (D·a)a) + (轴向分量)a
     // 径向模长等于半径即为交点，轴向分量自动给出 v。
     const BpxVector3d toOrigin =
-        BpxMath::VectorBetween(cylinder.Origin(), line.Origin());
+        BpxNsMath::VectorBetween(cylinder.Origin(), line.Origin());
 
-    const BpxVector3d directionAxial = axis * BpxMath::Dot(direction, axis);
+    const BpxVector3d directionAxial = axis * BpxNsMath::Dot(direction, axis);
     const BpxVector3d radialDirection = direction - directionAxial;
 
-    const BpxVector3d originAxial = axis * BpxMath::Dot(toOrigin, axis);
+    const BpxVector3d originAxial = axis * BpxNsMath::Dot(toOrigin, axis);
     const BpxVector3d radialOrigin = toOrigin - originAxial;
 
-    const double a = BpxMath::Dot(radialDirection, radialDirection);
-    const double b = 2.0 * BpxMath::Dot(radialDirection, radialOrigin);
-    const double c = BpxMath::Dot(radialOrigin, radialOrigin) -
+    const double a = BpxNsMath::Dot(radialDirection, radialDirection);
+    const double b = 2.0 * BpxNsMath::Dot(radialDirection, radialOrigin);
+    const double c = BpxNsMath::Dot(radialOrigin, radialOrigin) -
         cylinder.Radius() * cylinder.Radius();
 
-    const double zeroTolerance = BpxIntersectZeroTolerance(tolerance);
+    const double zeroTolerance = BpxIntersectSupportAlgo::ZeroTolerance(tolerance);
 
     if (!(a > zeroTolerance))
     {
@@ -219,11 +223,11 @@ BpxLFIntersectResult IntersectSphere(const BpxLine3d& line,
 
     const BpxVector3d& direction = line.Direction();
     const BpxVector3d offset =
-        BpxMath::VectorBetween(sphere.Center(), line.Origin());
+        BpxNsMath::VectorBetween(sphere.Center(), line.Origin());
 
-    const double a = BpxMath::Dot(direction, direction);
-    const double b = 2.0 * BpxMath::Dot(offset, direction);
-    const double c = BpxMath::Dot(offset, offset) -
+    const double a = BpxNsMath::Dot(direction, direction);
+    const double b = 2.0 * BpxNsMath::Dot(offset, direction);
+    const double c = BpxNsMath::Dot(offset, offset) -
         sphere.Radius() * sphere.Radius();
 
     if (!(a > 0.0))
@@ -233,7 +237,7 @@ BpxLFIntersectResult IntersectSphere(const BpxLine3d& line,
     }
 
     const double discriminant = b * b - 4.0 * a * c;
-    const double zeroTolerance = BpxIntersectZeroTolerance(tolerance);
+    const double zeroTolerance = BpxIntersectSupportAlgo::ZeroTolerance(tolerance);
 
     if (discriminant < -zeroTolerance)
     {
@@ -280,25 +284,25 @@ bool EvaluateGap(const BpxSurface3d& surface,
                  double& v)
 {
     const BpxSurfacePointProjection projection =
-        BpxProjectPointOnSurfaceAlgo(surface, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(surface, point, tolerance);
 
     if (!projection.Valid)
         return false;
 
     const BpxVector3d normal = surface.Normal(projection.U, projection.V);
 
-    if (!BpxMath::IsFinite(normal))
+    if (!BpxNsMath::IsFinite(normal))
         return false;
 
     const double normalLength = normal.Length();
 
-    if (!(normalLength > BpxMath::kMinimumLength))
+    if (!(normalLength > BpxNsMath::kMinimumLength))
         return false;
 
     const BpxVector3d residual =
-        BpxMath::VectorBetween(projection.Point, point);
+        BpxNsMath::VectorBetween(projection.Point, point);
 
-    gap = BpxMath::Dot(residual, normal) / normalLength;
+    gap = BpxNsMath::Dot(residual, normal) / normalLength;
     distance = projection.Distance;
     u = projection.U;
     v = projection.V;
@@ -317,8 +321,8 @@ BpxLFIntersectResult IntersectNumeric(const BpxLine3d& line,
     BpxLFIntersectResult result;
 
     const BpxSurfacePatchBox box = (providedPatch != nullptr && providedPatch->Valid())
-        ? BpxSurfacePatchBoxAlgo(*providedPatch)
-        : BpxSurfacePatchBoxAlgo(surface);
+        ? BpxIntersectSupportAlgo::PatchBox(*providedPatch)
+        : BpxIntersectSupportAlgo::PatchBox(surface);
 
     if (!box.Valid)
     {
@@ -329,7 +333,7 @@ BpxLFIntersectResult IntersectNumeric(const BpxLine3d& line,
     double tMin = 0.0;
     double tMax = 0.0;
 
-    if (!BpxLineBoxIntervalAlgo(line.Origin(), line.Direction(), box, tMin, tMax))
+    if (!BpxIntersectSupportAlgo::LineBoxInterval(line.Origin(), line.Direction(), box, tMin, tMax))
     {
         result.Status = BpxIntersectStatus::NoIntersection;
         return result;
@@ -482,8 +486,8 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(
     const BpxTolerance& tolerance,
     std::size_t maxHits)
 {
-    if (!BpxMath::IsFinite(line.Origin()) ||
-        !(line.Direction().Length() > BpxMath::kMinimumLength))
+    if (!BpxNsMath::IsFinite(line.Origin()) ||
+        !(line.Direction().Length() > BpxNsMath::kMinimumLength))
     {
         BpxLFIntersectResult result;
         result.Status = BpxIntersectStatus::Degenerate;
@@ -529,8 +533,8 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(
         return result;
     }
 
-    if (!BpxMath::IsFinite(line.Origin()) ||
-        !(line.Direction().Length() > BpxMath::kMinimumLength))
+    if (!BpxNsMath::IsFinite(line.Origin()) ||
+        !(line.Direction().Length() > BpxNsMath::kMinimumLength))
     {
         result.Status = BpxIntersectStatus::Degenerate;
         return result;
@@ -560,7 +564,7 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(
 
     for (const BpxLFIntersectHit& hit : result.Hits)
     {
-        if (BpxSurfacePatchContainsAlgo(patch, hit.U, hit.V))
+        if (BpxIntersectSupportAlgo::PatchContains(patch, hit.U, hit.V))
             kept.push_back(hit);
     }
 
@@ -571,3 +575,5 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(
 
     return result;
 }
+}  // namespace BpxNsAlgorithms
+

@@ -10,6 +10,20 @@
  *   具体点坐标只做「落在两面/在窗口内」复核，不钉数值。
  */
 #include "BpxCylinderSurface.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxFFIntersectAlgo.h"
 #include "BpxHandle.h"
 #include "BpxIntersectSupportAlgo.h"
@@ -33,7 +47,7 @@ BpxSurfacePatch MakePatch(const BpxHandle<BpxSurface3d>& surface,
                           double uMin, double uMax,
                           double vMin, double vMax)
 {
-    BpxSurfacePatch patch = BpxSurfacePatchFromDomainAlgo(surface);
+    BpxSurfacePatch patch = BpxIntersectSupportAlgo::PatchFromDomain(surface);
     patch.UMin = uMin;
     patch.UMax = uMax;
     patch.VMin = vMin;
@@ -50,11 +64,11 @@ TEST(IntersectPatch, PF01PatchContainsHandlesPeriod)
     const BpxSurfacePatch patch = MakePatch(cylinder, 0.0, 2.0 * kPi, 0.0, 10.0);
 
     ASSERT_TRUE(patch.Valid());
-    EXPECT_TRUE(BpxSurfacePatchContainsAlgo(patch, 1.0, 5.0));
-    EXPECT_TRUE(BpxSurfacePatchContainsAlgo(patch, 2.0 * kPi, 5.0));
-    EXPECT_TRUE(BpxSurfacePatchContainsAlgo(patch, -0.1, 5.0));  // 平移到 2π-0.1
-    EXPECT_FALSE(BpxSurfacePatchContainsAlgo(patch, 1.0, 11.0));
-    EXPECT_FALSE(BpxSurfacePatchContainsAlgo(patch, 1.0, -1.0));
+    EXPECT_TRUE(BpxIntersectSupportAlgo::PatchContains(patch, 1.0, 5.0));
+    EXPECT_TRUE(BpxIntersectSupportAlgo::PatchContains(patch, 2.0 * kPi, 5.0));
+    EXPECT_TRUE(BpxIntersectSupportAlgo::PatchContains(patch, -0.1, 5.0));  // 平移到 2π-0.1
+    EXPECT_FALSE(BpxIntersectSupportAlgo::PatchContains(patch, 1.0, 11.0));
+    EXPECT_FALSE(BpxIntersectSupportAlgo::PatchContains(patch, 1.0, -1.0));
 }
 
 TEST(IntersectPatch, PF02InvalidPatchIsUnsupported)

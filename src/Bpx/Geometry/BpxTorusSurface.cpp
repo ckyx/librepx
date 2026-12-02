@@ -1,9 +1,13 @@
 #include "BpxTorusSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxTorusSurface::BpxTorusSurface(
     const BpxPoint3d& center,
@@ -14,33 +18,33 @@ BpxTorusSurface::BpxTorusSurface(
     , m_MajorRadius(majorRadius)
     , m_MinorRadius(minorRadius)
 {
-    if (!BpxGeometryMath::IsFinite(center))
+    if (!BpxNsMath::IsFinite(center))
     {
         throw std::invalid_argument(
             "BpxTorusSurface: center is not finite.");
     }
 
-    if (!BpxGeometryMath::IsFinite(axisDirection) ||
-        axisDirection.Length() <= BpxGeometryMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(axisDirection) ||
+        axisDirection.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxTorusSurface: axis direction must be finite and non-zero.");
     }
 
-    if (!BpxGeometryMath::IsFinite(majorRadius) || majorRadius <= 0.0)
+    if (!BpxNsMath::IsFinite(majorRadius) || majorRadius <= 0.0)
     {
         throw std::invalid_argument(
             "BpxTorusSurface: major radius must be finite and positive.");
     }
 
-    if (!BpxGeometryMath::IsFinite(minorRadius) || minorRadius <= 0.0)
+    if (!BpxNsMath::IsFinite(minorRadius) || minorRadius <= 0.0)
     {
         throw std::invalid_argument(
             "BpxTorusSurface: minor radius must be finite and positive.");
     }
 
     m_Axis = axisDirection.Normalized();
-    m_UDirection = BpxGeometryMath::AnyPerpendicularUnit(m_Axis);
+    m_UDirection = BpxNsMath::AnyPerpendicularUnit(m_Axis);
     m_VDirection = m_Axis.Cross(m_UDirection);
 }
 
@@ -105,18 +109,18 @@ bool BpxTorusSurface::Project(
     constexpr double kTwoPi =
         6.283185307179586476925286766559005768;
 
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
 
     const BpxVector3d offset =
-        BpxGeometryMath::VectorBetween(m_Center, point);
+        BpxNsMath::VectorBetween(m_Center, point);
 
     const double axial =
-        BpxGeometryMath::Dot(offset, m_Axis);
+        BpxNsMath::Dot(offset, m_Axis);
 
-    const BpxVector3d radial = BpxGeometryMath::Add(
+    const BpxVector3d radial = BpxNsMath::Add(
         offset, m_Axis * (-axial));
 
     const double radialLength = radial.Length();
@@ -127,8 +131,8 @@ bool BpxTorusSurface::Project(
     }
 
     u = std::atan2(
-        BpxGeometryMath::Dot(offset, m_VDirection),
-        BpxGeometryMath::Dot(offset, m_UDirection));
+        BpxNsMath::Dot(offset, m_VDirection),
+        BpxNsMath::Dot(offset, m_UDirection));
 
     if (u < 0.0)
     {
@@ -189,3 +193,5 @@ double BpxTorusSurface::MinorRadius() const noexcept
 {
     return m_MinorRadius;
 }
+}  // namespace BpxNsGeometry
+

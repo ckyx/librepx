@@ -1,6 +1,10 @@
 #include "BpxBPXLog.h"
 
 #include <sstream>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 void BpxBPXLog::Clear()
 {
@@ -92,3 +96,5 @@ std::string BpxBPXLog::ToString() const
 
     return text.str();
 }
+}  // namespace BpxNsIo
+

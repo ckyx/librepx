@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 /// 全局实体标识：128 位，进程内唯一；high 预留给持久化/命名空间。
 struct BpxTpId
@@ -68,13 +72,15 @@ inline std::string BpxTpIdToString(const BpxTpId& id)
     return std::string(buffer);
 }
 
+}  // namespace BpxNsFoundation
+
 namespace std
 {
 
 template <>
-struct hash<BpxTpId>
+struct hash<BpxNsFoundation::BpxTpId>
 {
-    std::size_t operator()(const BpxTpId& id) const noexcept
+    std::size_t operator()(const BpxNsFoundation::BpxTpId& id) const noexcept
     {
         const std::size_t h1 = std::hash<std::uint64_t>()(id.high);
         const std::size_t h2 = std::hash<std::uint64_t>()(id.low);
@@ -83,5 +89,4 @@ struct hash<BpxTpId>
 };
 
 }  // namespace std
-
 #endif

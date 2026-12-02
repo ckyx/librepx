@@ -27,6 +27,10 @@
  */
 #ifndef BPX_GEOMETRY_POINT3D_H_INCLUDED
 #define BPX_GEOMETRY_POINT3D_H_INCLUDED
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxVector3d;
 
@@ -79,4 +83,5 @@ private:
 BpxPoint3d operator+(const BpxPoint3d& point, const BpxVector3d& offset);
 BpxPoint3d operator-(const BpxPoint3d& point, const BpxVector3d& offset);
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_POINT3D_H_INCLUDED

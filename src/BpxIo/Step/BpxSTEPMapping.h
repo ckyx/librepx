@@ -16,6 +16,10 @@
 
 #include <unordered_map>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPMapping
 {
@@ -89,4 +93,5 @@ private:
     std::unordered_map<BpxId, BpxTpSolid*> m_Solids;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_MAPPING_H_INCLUDED

@@ -12,16 +12,24 @@
 #include <map>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
 
-namespace bpx::mesh
+namespace BpxNsMesh
 {
-using detail::FaceData;
-using detail::Point2d;
-using detail::RingData;
+
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::Point2d;
+using BpxNsMeshDetail::RingData;
+
+namespace
+{
+constexpr double kPi = 3.14159265358979323846;
+}
 
 bool BpxRuledMesher::Fail(const char* reason) const
 {
-    (void)reason;
+    if (std::getenv("BPX_MESH_TRACE") != nullptr)
+        std::fprintf(stderr, "[ruled] fail (%s)\n", reason);
 
     return false;
 }
@@ -46,6 +54,395 @@ bool BpxRuledMesher::Rollback(FaceData& data,
     data.Mesh.Normals().resize(nodeMark);
     status = BpxMeshStatus::TriangulationFailed;
     return false;
+}
+
+bool BpxRuledMesher::BuildZipStrip(const BpxTpFace& face,
+                                   const BpxSurface3d& surface,
+                                   const std::vector<Point2d>& native,
+                                   FaceData& data,
+                                   bool straightU,
+                                   double lengthEps,
+                                   double arcFirst,
+                                   double arcLast,
+                                   RingData& outer) const
+{
+    struct ChainNode
+    {
+        double arc = 0.0;      // 弧向参数
+        double travel = 0.0;   // 沿链累计的 3D 长度，用于两链配对的进度
+        std::uint32_t id = 0;
+    };
+
+    const auto NodePoint = [&](std::uint32_t id) -> const BpxPoint3d&
+    {
+        return data.Mesh.Nodes()[id].Point();
+    };
+
+    // 进度归一化：按 3D 累计长度算，两条链采样数不同也能逐段配对。
+    const auto Accumulate = [&](std::vector<ChainNode>& chain)
+    {
+        double travel = 0.0;
+
+        for (std::size_t i = 0; i < chain.size(); ++i)
+        {
+            if (i > 0)
+                travel += BpxNsMeshDetail::PointDistance(NodePoint(chain[i - 1].id),
+                                        NodePoint(chain[i].id));
+
+            chain[i].travel = travel;
+        }
+
+        return travel;
+    };
+
+    std::vector<ChainNode> chainA;
+    std::vector<ChainNode> chainB;
+
+    // 首选"两条等参数弧"的环（普通柱面/锥面 patch、整圈柱面）：直向参数就是
+    // 两条弧所在的常量线，采样对不齐时再用累计长度配对。
+    double arcMin = straightU ? native.front().y : native.front().x;
+    double arcMax = arcMin;
+
+    for (const Point2d& point : native)
+    {
+        const double arc = straightU ? point.y : point.x;
+        arcMin = std::min(arcMin, arc);
+        arcMax = std::max(arcMax, arc);
+    }
+
+        if (!(arcMax - arcMin > 0.0))
+            return Fail("strip-arc-span");
+
+    bool twoRims = true;
+
+    for (const Point2d& point : native)
+    {
+        const double arc = straightU ? point.y : point.x;
+        const double onStraight = straightU ? point.x : point.y;
+        const bool onA = std::abs(onStraight - arcFirst) <= lengthEps;
+        const bool onB = std::abs(onStraight - arcLast) <= lengthEps;
+
+        if (onA || onB)
+        {
+            ChainNode node;
+            node.arc = arc;
+            node.id = point.source;
+            (onA ? chainA : chainB).push_back(node);
+            continue;
+        }
+
+        // 接缝上被密度匹配细化出来的节点落在弧向两端，丢掉不用：接缝是直的，
+        // 收尾的边界修整会把它们补回边界边上。
+        if (std::abs(arc - arcMin) > lengthEps &&
+            std::abs(arc - arcMax) > lengthEps)
+        {
+            twoRims = false;
+            break;
+        }
+    }
+
+    if (twoRims)
+    {
+        const auto SortByArc = [](std::vector<ChainNode>& chain)
+        {
+            std::stable_sort(chain.begin(), chain.end(),
+                             [](const ChainNode& a, const ChainNode& b)
+                             { return a.arc < b.arc; });
+        };
+
+        SortByArc(chainA);
+        SortByArc(chainB);
+
+        if (chainA.size() < 2 || chainB.size() < 2)
+            return Fail("strip-rim-short");
+    }
+    else
+    {
+        // 直向曲率为 0、但两条边界不是"等参数弧"的面（孔壁：下端标准圆、上端
+        // 与外表面相交的曲线）。环仍是"两条弧链 + 两条接缝"，用最尖的四个拐
+        // 点把环分四段，取对位两条长链当弧，直向依旧只出一排。
+        chainA.clear();
+        chainB.clear();
+
+        double uMin = native.front().x, uMax = uMin;
+        double vMin = native.front().y, vMax = vMin;
+
+        for (const Point2d& point : native)
+        {
+            uMin = std::min(uMin, point.x);
+            uMax = std::max(uMax, point.x);
+            vMin = std::min(vMin, point.y);
+            vMax = std::max(vMax, point.y);
+        }
+
+        const double uWidth = uMax - uMin;
+        const double vWidth = vMax - vMin;
+
+        if (!(uWidth > 0.0) || !(vWidth > 0.0))
+            return Fail("strip-band-zero");
+
+        std::array<std::size_t, 4> corners{0, 0, 0, 0};
+
+        if (!m_UvGeometry.TrimmedBandCorners(native, uWidth, vWidth, corners))
+            return Fail("strip-corners");
+
+        std::array<std::vector<Point2d>, 4> chains;
+
+        m_UvGeometry.SliceRing(native, corners, chains);
+
+        // 两条"弧"是对位的两段（0/2 或 1/3），取 3D 更长的一对。
+        double length02 = 0.0;
+        double length13 = 0.0;
+
+        for (std::size_t c = 0; c < 4; ++c)
+        {
+            double length = 0.0;
+
+            for (std::size_t i = 1; i < chains[c].size(); ++i)
+                length += BpxNsMeshDetail::PointDistance(NodePoint(chains[c][i - 1].source),
+                                        NodePoint(chains[c][i].source));
+
+            (c % 2 == 0 ? length02 : length13) += length;
+        }
+
+        const std::size_t firstIndex = length02 >= length13 ? 0 : 1;
+
+        for (std::size_t k = 0; k < 2; ++k)
+        {
+            const std::vector<Point2d>& run = chains[firstIndex + 2 * k];
+            std::vector<ChainNode>& chain = k == 0 ? chainA : chainB;
+
+            for (const Point2d& point : run)
+            {
+                ChainNode node;
+                node.arc = straightU ? point.y : point.x;
+                node.id = point.source;
+                chain.push_back(node);
+            }
+        }
+
+        if (chainA.size() < 2 || chainB.size() < 2)
+            return Fail("strip-chain-short");
+
+        // 两条链在环上反向走，配对前把后一条翻转，免得三角跨满整条带。
+        if (BpxNsMeshDetail::PointDistance(NodePoint(chainA.front().id),
+                          NodePoint(chainB.front().id)) >
+            BpxNsMeshDetail::PointDistance(NodePoint(chainA.front().id),
+                          NodePoint(chainB.back().id)))
+        {
+            std::reverse(chainB.begin(), chainB.end());
+        }
+    }
+
+    const double travelA = Accumulate(chainA);
+    const double travelB = Accumulate(chainB);
+
+    if (!(travelA > 0.0) || !(travelB > 0.0))
+        return false;
+
+    const auto Progress = [](const std::vector<ChainNode>& chain,
+                             std::size_t index,
+                             double total)
+    {
+        return chain[index].travel / total;
+    };
+
+    // 三角的参考法向取三个顶点 UV 的中点；直向（零曲率方向）的单元数恒为 1。
+    const auto ReferenceNormal = [&](std::uint32_t a,
+                                     std::uint32_t b,
+                                     std::uint32_t c)
+    {
+        const Point2d center{(data.NodeUV[a].x + data.NodeUV[b].x +
+                              data.NodeUV[c].x) / 3.0,
+                             (data.NodeUV[a].y + data.NodeUV[b].y +
+                              data.NodeUV[c].y) / 3.0,
+                             0};
+        return m_Math.NormalizedOrZero(face.Normal(center.x, center.y));
+    };
+
+    struct ZipTriangle
+    {
+        std::uint32_t a = 0;
+        std::uint32_t b = 0;
+        std::uint32_t c = 0;
+    };
+
+    // 先排拉链再落三角：带子一旦跨出裁剪边界就会切进曲面，所以在写进网格前
+    // 检查每条"跨带边"的中点是否还落在环内，落在外头就整条带不要。
+    std::vector<ZipTriangle> plan;
+
+    {
+        std::size_t i = 0;
+        std::size_t j = 0;
+
+        while (i + 1 < chainA.size() || j + 1 < chainB.size())
+        {
+            const double nextA =
+                i + 1 < chainA.size()
+                    ? Progress(chainA, i + 1, travelA)
+                    : std::numeric_limits<double>::infinity();
+            const double nextB =
+                j + 1 < chainB.size()
+                    ? Progress(chainB, j + 1, travelB)
+                    : std::numeric_limits<double>::infinity();
+
+            ZipTriangle triangle;
+            triangle.a = chainA[i].id;
+            triangle.b = chainB[j].id;
+
+            if (nextA <= nextB)
+            {
+                triangle.c = chainA[i + 1].id;
+                ++i;
+            }
+            else
+            {
+                triangle.c = chainB[j + 1].id;
+                ++j;
+            }
+
+            plan.push_back(triangle);
+        }
+    }
+
+    if (plan.empty())
+        return Fail("empty-strip");
+
+    // 写进网格前先验一遍每条跨带边：中点必须留在裁剪区域内，长度也要和其余跨带
+    // 边处于同一量级。直向曲率为 0 的面，跨带边长度就是被两条弧夹住的那段母线，
+    // 一条带里应当彼此接近；中点跑出区域、或某条边突然长出好几倍，说明带子横穿
+    // 了被裁掉的部分（或把不相邻的两段弧接在一起），整条带作废、交回 Delaunay。
+    {
+        std::vector<double> rungLengths;
+        std::vector<double> rungSags;
+        std::vector<Point2d> rungUvs;
+
+        std::size_t i = 0;
+        std::size_t j = 0;
+
+        while (i + 1 < chainA.size() || j + 1 < chainB.size())
+        {
+            const Point2d uvA = data.NodeUV[chainA[i].id];
+            const Point2d uvB = data.NodeUV[chainB[j].id];
+
+            double arcA = straightU ? uvA.y : uvA.x;
+            double arcB = straightU ? uvB.y : uvB.x;
+            const double turn = arcA < arcB ? 2.0 * kPi : -2.0 * kPi;
+
+            if ((straightU ? surface.IsPeriodicV() : surface.IsPeriodicU()) &&
+                std::abs(arcA - arcB) > kPi)
+            {
+                arcB += turn;
+            }
+
+            rungLengths.push_back(BpxNsMeshDetail::PointDistance(NodePoint(chainA[i].id),
+                                                        NodePoint(chainB[j].id)));
+            rungUvs.push_back(Point2d{(uvA.x + uvB.x) / 2.0, (uvA.y + uvB.y) / 2.0,
+                                      0});
+
+            // 直向曲率为 0 时这条跨带边本身就贴面，弦中点离面只允许是"弧向错半格"
+            // 那点弧矢；离面相对边长超过百分之几，说明它其实斜穿了整块面。
+            const BpxPoint3d& pa = NodePoint(chainA[i].id);
+            const BpxPoint3d& pb = NodePoint(chainB[j].id);
+            const BpxPoint3d rungMid((pa.X() + pb.X()) * 0.5,
+                                     (pa.Y() + pb.Y()) * 0.5,
+                                     (pa.Z() + pb.Z()) * 0.5);
+
+            double cu = 0.0;
+            double cv = 0.0;
+            double sag = std::numeric_limits<double>::infinity();
+
+            if (surface.Project(rungMid, cu, cv))
+                sag = rungMid.Distance2(surface.Value(cu, cv));
+
+            rungSags.push_back(sag);
+
+            const double nextA =
+                i + 1 < chainA.size()
+                    ? Progress(chainA, i + 1, travelA)
+                    : std::numeric_limits<double>::infinity();
+            const double nextB =
+                j + 1 < chainB.size()
+                    ? Progress(chainB, j + 1, travelB)
+                    : std::numeric_limits<double>::infinity();
+
+            (nextA <= nextB ? i : j) += 1;
+        }
+
+        std::vector<double> sorted = rungLengths;
+        std::sort(sorted.begin(), sorted.end());
+
+        const double median =
+            sorted.empty() ? 0.0 : sorted[sorted.size() / 2];
+        const double longest = sorted.empty() ? 0.0 : sorted.back();
+
+        if (median <= 0.0 || longest > 2.0 * median)
+            return Fail("strip-rung-skewed");
+
+        for (std::size_t r = 0; r < rungLengths.size(); ++r)
+        {
+            if (!(rungSags[r] <= 0.05 * rungLengths[r]))
+            {
+                if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                {
+                    std::fprintf(stderr,
+                                 "[strip] rung-off len=%.4f sag=%.4f\n",
+                                 rungLengths[r], rungSags[r]);
+                }
+
+                return Fail("strip-rung-off-surface");
+            }
+        }
+
+        for (std::size_t r = 0; r < rungUvs.size(); ++r)
+        {
+            // u 跨接缝时按周期折回，免得中点落到区域外。
+            Point2d uv = rungUvs[r];
+
+            if ((straightU ? surface.IsPeriodicV() : surface.IsPeriodicU()) &&
+                !BpxNsMeshDetail::PointInsideRegion(native, {}, uv.x, uv.y, lengthEps))
+            {
+                const double period = 2.0 * kPi;
+                const double turn = uv.x > 0.0 ? -period : period;
+                const Point2d shifted{uv.x + turn, uv.y, 0};
+
+                if (BpxNsMeshDetail::PointInsideRegion(native, {}, shifted.x, shifted.y,
+                                              lengthEps))
+                {
+                    uv = shifted;
+                }
+            }
+
+            if (!BpxNsMeshDetail::PointInsideRegion(native, {}, uv.x, uv.y, lengthEps))
+            {
+                if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                {
+                    std::fprintf(stderr,
+                                 "[strip] leaves-trim uv=(%.4f,%.4f) "
+                                 "len=%.4f med=%.4f\n",
+                                 uv.x, uv.y, rungLengths[r], median);
+                }
+
+                return Fail("strip-leaves-trim");
+            }
+        }
+    }
+
+    for (const ZipTriangle& triangle : plan)
+    {
+        const BpxVector3d reference =
+            ReferenceNormal(triangle.a, triangle.b, triangle.c);
+
+        if (m_Math.Dot(reference, reference) <= 0.0)
+            return Fail("zero-strip-normal");
+
+        m_TopologyOps.AppendTriangle(data.Mesh, triangle.a, triangle.b,
+                                     triangle.c, reference);
+    }
+
+    m_TopologyOps.CompactUnusedNodes(data, &outer);
+    m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
+    return true;
 }
 
 bool BpxRuledMesher::FindNode(const std::vector<Point2d>& native,
@@ -106,9 +503,20 @@ bool BpxRuledMesher::CollectStripRows(
             StripRow row;
             row.parameter = u;
 
-            if (!FindNode(native, data, u, vFirst, lengthEps, row.first) ||
-                !FindNode(native, data, u, vLast, lengthEps, row.second))
+            const bool has0 =
+                FindNode(native, data, u, vFirst, lengthEps, row.first);
+            const bool has1 = has0 &&
+                FindNode(native, data, u, vLast, lengthEps, row.second);
+
+            if (!has0 || !has1)
             {
+                if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                    std::fprintf(stderr,
+                                 "[strip-col] u=%.5f v0=%.4f v1=%.4f eps=%.6f "
+                                 "cols=%zu has0=%d has1=%d\n",
+                                 u, vFirst, vLast, lengthEps, columns.size(),
+                                 has0 ? 1 : 0, has1 ? 1 : 0);
+
                 return false;
             }
 
@@ -162,26 +570,142 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
                                      RingData& outer,
                                      FaceData& data,
                                      bool straightU,
-                                     double lengthEps) const
+                                     double lengthEps,
+                                     bool forceStrip) const
 {
-    const std::vector<Point2d>& native = outer.StructureUV();
+    // 环的 UV 先做一次周期归约：周期方向的接缝会同时出现在 u≈+π 与 u≈-π
+    // （或 v 的同类），不归约就永远判不成轴对齐矩形。归约只改这一份副本，
+    // 后面的矩形判定、列站归并和节点查找都用它，节点 id 仍来自 data.Mesh。
+    std::vector<Point2d> native = outer.StructureUV();
 
     if (native.size() < 4 || outer.Positions.size() != native.size())
         return Fail("ring-size");
 
+    {
+        const bool arcPeriodic = straightU ? surface.IsPeriodicV()
+                                           : surface.IsPeriodicU();
+
+        if (arcPeriodic)
+        {
+            double uMin = 0.0;
+            double uMax = 0.0;
+            double vMin = 0.0;
+            double vMax = 0.0;
+            surface.ParameterDomain(uMin, uMax, vMin, vMax);
+
+            const double period = straightU ? (vMax - vMin) : (uMax - uMin);
+
+            if (period > 0.0)
+            {
+                double arcMin = straightU ? native.front().y : native.front().x;
+
+                for (const Point2d& point : native)
+                    arcMin = std::min(arcMin, straightU ? point.y : point.x);
+
+                const auto Wrap = [&](double value)
+                {
+                    const double offset = std::fmod(value - arcMin, period);
+                    return arcMin + (offset < 0.0 ? offset + period : offset);
+                };
+
+                for (Point2d& point : native)
+                {
+                    if (straightU)
+                        point.y = Wrap(point.y);
+                    else
+                        point.x = Wrap(point.x);
+                }
+            }
+        }
+    }
+
+    // 结构判定容差独立于节点匹配：pcurve 反算到一个"原本共线"的弧时会留下
+    // 1e-3 量级的 u/v 抖动，用 LengthEpsilon 会把整条弧判成"不在边界线上"。
+    // 这里按环在参数域的跨度取 1e-5 的宽容差，只用于"矩形/列簇"判定与列站
+    // 归并；相邻站距远大于它，不会并站。
+    double structureSpan = 0.0;
+    {
+        double u0 = native.front().x, u1 = u0;
+        double v0 = native.front().y, v1 = v0;
+
+        for (const Point2d& point : native)
+        {
+            u0 = std::min(u0, point.x);
+            u1 = std::max(u1, point.x);
+            v0 = std::min(v0, point.y);
+            v1 = std::max(v1, point.y);
+        }
+
+        structureSpan = std::max(u1 - u0, v1 - v0);
+    }
+
+    const double structureEps = std::max(lengthEps, 1e-5 * structureSpan);
+
     std::vector<double> us;
     std::vector<double> vs;
 
-    if (!detail::IsAxisAlignedRectangle(native, lengthEps, us, vs) ||
+    if (!BpxNsMeshDetail::IsAxisAlignedRectangle(native, structureEps, us, vs) ||
         us.size() < 2 || vs.size() < 2)
     {
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+        {
+            double u0 = native.front().x, u1 = u0;
+            double v0 = native.front().y, v1 = v0;
+
+            for (const Point2d& point : native)
+            {
+                u0 = std::min(u0, point.x);
+                u1 = std::max(u1, point.x);
+                v0 = std::min(v0, point.y);
+                v1 = std::max(v1, point.y);
+            }
+
+            double worst = 0.0;
+
+            for (const Point2d& point : native)
+            {
+                const double du = std::min(std::abs(point.x - u0),
+                                           std::abs(point.x - u1));
+                const double dv = std::min(std::abs(point.y - v0),
+                                           std::abs(point.y - v1));
+                worst = std::max(worst, std::min(du, dv));
+            }
+
+            std::fprintf(stderr,
+                         "[strip] native=%zu u=[%.4f,%.4f] v=[%.4f,%.4f] "
+                         "periodicU=%d periodicV=%d worst-off=%.6f eps=%.6f\n",
+                         native.size(), u0, u1, v0, v1,
+                         surface.IsPeriodicU() ? 1 : 0,
+                         surface.IsPeriodicV() ? 1 : 0, worst, structureEps);
+        }
+
+        // 不是"等参数两条弧"的矩形环，也可能仍是直纹带：典型是孔壁——下端标准
+        // 圆、上端与外表面相交的曲线环，直向（母线）曲率恒为 0。交给拉链按四角
+        // 切链试一次；跨出裁剪边界的带会被拒，退回 Delaunay。
+        if (BuildZipStrip(face, surface, native, data, straightU, structureEps,
+                          straightU ? us.front() : vs.front(),
+                          straightU ? us.back() : vs.back(), outer))
+        {
+            return true;
+        }
+
         return Fail("not-axis-rectangle");
     }
 
     std::vector<StripRow> rows;
 
-    if (!CollectStripRows(native, data, straightU, lengthEps, us, vs, rows))
+    if (!CollectStripRows(native, data, straightU, structureEps, us, vs, rows))
     {
+        // 两条弧链的站点没有一一对应（弧向采样数不同、接缝处偏半格）：1:1 方格
+        // 建不出来，但带面本身成立。改成两链拉链——每次推进相对进度落后的那条
+        // 链，三角照样从一条弧跨到另一条弧，直方向的单元数依旧是 1。
+        if (BuildZipStrip(face, surface, native, data, straightU, structureEps,
+                          straightU ? us.front() : vs.front(),
+                          straightU ? us.back() : vs.back(), outer))
+        {
+            return true;
+        }
+
         return Fail(straightU ? "missing-opposite-rim-node-u"
                               : "missing-opposite-rim-node-v");
     }
@@ -209,7 +733,7 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
     {
         const double gap = rows.back().parameter - rows.front().parameter;
         const double weld =
-            std::max(detail::kFaceMeshPointWeld, lengthEps * 10.0);
+            std::max(BpxNsMeshDetail::kFaceMeshPointWeld, lengthEps * 10.0);
 
         if (std::abs(gap - period) <=
             std::max(lengthEps * 10.0, period * 1e-6))
@@ -250,8 +774,8 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
         {
             const double onEdge = straightU ? point.y : point.x;
 
-            if (std::abs(onEdge - edgeParamFirst) <= lengthEps ||
-                std::abs(onEdge - edgeParamLast) <= lengthEps)
+            if (std::abs(onEdge - edgeParamFirst) <= structureEps ||
+                std::abs(onEdge - edgeParamLast) <= structureEps)
             {
                 stations.push_back(straightU ? point.x : point.y);
             }
@@ -261,7 +785,7 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
         stations.erase(std::unique(stations.begin(), stations.end(),
                                    [&](double a, double b)
                                    {
-                                       return std::abs(a - b) <= lengthEps;
+                                       return std::abs(a - b) <= structureEps;
                                    }),
                        stations.end());
     }
@@ -303,7 +827,9 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
 
     const bool slivered = meanArc > 0.0 && maxSpan > 8.0 * meanArc;
 
-    if (!closed && stations.size() > 2 && slivered)
+    // forceStrip：直方向曲率为 0 时，该方向的单元数只能是 1——整条带只留
+    // 两条弧链之间的一排三角，不按长宽比补行（补了就等于在零曲率方向插格）。
+    if (!closed && stations.size() > 2 && slivered && !forceStrip)
     {
         // 直边已被密度匹配细化：按 (列 × 直向站) 建结构化网格，复用边界节点、
         // 插入内部节点，消除长宽比 40+ 的细长条。
@@ -582,312 +1108,5 @@ void BpxRuledMesher::CastStation(const std::vector<Point2d>& ring,
 
     out.swap(unique);
 }
+}  // namespace BpxNsMesh
 
-bool BpxRuledMesher::BuildRuledColumnMesh(
-    const BpxTpFace& face,
-    const BpxSurface3d& surface,
-    const RingData& outer,
-    const std::vector<RingData>& holes,
-    FaceData& data,
-    bool grainAlongU,
-    double lengthEps,
-    const BpxFaceMeshOptions& options,
-    BpxMeshStatus& status) const
-{
-    (void)options;  // 直纹条带只用固定列宽口径，签名与统一派发保持一致
-
-    const std::size_t nodeMark = data.Mesh.Nodes().size();
-    const std::size_t triMark = data.Mesh.Triangles().size();
-    const std::size_t uvMark = data.NodeUV.size();
-
-    if (holes.empty())
-        return Fail("no-hole", status);
-
-    if (outer.Positions.size() < 6 ||
-        outer.StructureUV().size() != outer.Positions.size())
-    {
-        return Fail("outer-size", status);
-    }
-
-    for (const RingData& hole : holes)
-    {
-        if (hole.Positions.size() < 3 ||
-            hole.StructureUV().size() != hole.Positions.size())
-        {
-            return Fail("hole-size", status);
-        }
-    }
-
-    // 每条环各存一份参数（拷贝，便于做周期对齐）
-    std::vector<std::vector<Point2d>> ringUv;
-
-    ringUv.reserve(1 + holes.size());
-    ringUv.push_back(outer.StructureUV());
-
-    for (const RingData& hole : holes)
-        ringUv.push_back(hole.StructureUV());
-
-    // 周期对齐：孔的 pcurve 常被写成一整圈之外（±2π），与外环窗口差整周期，
-    // 直接求交会得到"0 个交点"。和 refine 里的 1.5 对齐同义，只是这里按环整体平移。
-    AlignHoleParameters(surface, ringUv);
-
-    double stationMin = std::numeric_limits<double>::max();
-    double stationMax = -stationMin;
-    double grainMin = stationMin;
-    double grainMax = -stationMin;
-
-    for (const std::vector<Point2d>& ring : ringUv)
-    {
-        for (const Point2d& point : ring)
-        {
-            const double s = StationOf(point, grainAlongU);
-            const double g = GrainOf(point, grainAlongU);
-
-            stationMin = std::min(stationMin, s);
-            stationMax = std::max(stationMax, s);
-            grainMin = std::min(grainMin, g);
-            grainMax = std::max(grainMax, g);
-        }
-    }
-
-    const double stationSpan = stationMax - stationMin;
-    const double grainSpan = grainMax - grainMin;
-
-    if (!(stationSpan > lengthEps) || !(grainSpan > lengthEps))
-        return Fail("span", status);
-
-    // 相邻环（外环 + 孔环）在缺口处的横向参数常常只差 1e-4 级，这种"两根柱子
-    // 贴在一起"会生出 0.2µm 宽的针状三角形，并站阈值按横向跨度取 1e-4。
-    const double stationTol = std::max(1e-9, 1e-4 * stationSpan);
-    // 相邻环点的横向参数常有 1e-4 级的差，够不上一条边却会留下 0.2µm 的针状三角形；
-    // 合并阈值按直纹方向跨度取 1e-3，把这些"几乎重合"的交点并成一个。
-    const double grainTol = std::max(1e-9, 1e-3 * grainSpan);
-
-    // 站点表：所有环节点的横向参数，按容差去重
-    std::vector<double> stations;
-
-    for (const std::vector<Point2d>& ring : ringUv)
-    {
-        for (const Point2d& point : ring)
-            stations.push_back(StationOf(point, grainAlongU));
-    }
-
-    std::sort(stations.begin(), stations.end());
-
-    {
-        std::vector<double> unique;
-        unique.reserve(stations.size());
-
-        for (double value : stations)
-        {
-            if (unique.empty() ||
-                std::abs(value - unique.back()) > stationTol)
-            {
-                unique.push_back(value);
-            }
-        }
-
-        if (unique.size() < 2 || unique.size() > 4096)
-            return Fail("station-count", status);
-
-        stations.swap(unique);
-    }
-
-    // 每站层点：外环上下两层 + 每个孔两层（孔不在此站时退化为同一点）
-    const std::size_t levelCount = 2 + 2 * holes.size();
-
-    std::vector<std::vector<double>> stationLevels(stations.size());
-    std::vector<double> cross;
-
-    for (std::size_t k = 0; k < stations.size(); ++k)
-    {
-        const double s0 = stations[k];
-
-        bool outerCollinear = false;
-        CastStation(ringUv.front(), grainAlongU, s0, stationTol, grainTol,
-                    cross, outerCollinear);
-
-        if (outerCollinear)
-        {
-            // 站点线正压在侧边上：所有交点都是同一条边的点，取上下两端
-            if (cross.size() < 2)
-                return Fail("outer-cross", status);
-
-            const double low = cross.front();
-            const double high = cross.back();
-            cross.resize(2);
-            cross[0] = low;
-            cross[1] = high;
-        }
-        if (cross.size() != 2)
-        {
-            return Fail("outer-cross", status);
-        }
-
-        std::vector<double>& levels = stationLevels[k];
-        levels.reserve(levelCount);
-        levels.push_back(cross.front());
-
-        for (std::size_t h = 0; h < holes.size(); ++h)
-        {
-            std::vector<double> holeCross;
-            bool holeCollinear = false;
-            CastStation(ringUv[h + 1], grainAlongU, s0, stationTol, grainTol,
-                        holeCross, holeCollinear);
-
-            if (holeCollinear && holeCross.size() > 2)
-            {
-                const double low = holeCross.front();
-                const double high = holeCross.back();
-                holeCross.resize(2);
-                holeCross[0] = low;
-                holeCross[1] = high;
-            }
-
-            if (holeCross.size() == 2)
-            {
-                levels.push_back(holeCross[0]);
-                levels.push_back(holeCross[1]);
-            }
-            else if (holeCross.size() == 1)
-            {
-                levels.push_back(holeCross[0]);
-                levels.push_back(holeCross[0]);
-            }
-            else if (holeCross.empty())
-            {
-                // 孔在该站还不存在：退化层贴到最近的孔点高度
-                double nearest = grainMin;
-                double distance = std::numeric_limits<double>::max();
-
-                for (const Point2d& point : ringUv[h + 1])
-                {
-                    const double gap =
-                        std::abs(StationOf(point, grainAlongU) - s0);
-
-                    if (gap < distance)
-                    {
-                        distance = gap;
-                        nearest = GrainOf(point, grainAlongU);
-                    }
-                }
-
-                levels.push_back(nearest);
-                levels.push_back(nearest);
-            }
-            else
-            {
-                return Fail("hole-cross", status);
-            }
-        }
-
-        levels.push_back(cross.back());
-
-        for (std::size_t i = 0; i + 1 < levels.size(); ++i)
-        {
-            if (levels[i] > levels[i + 1] + grainTol)
-                return Fail("level-order", status);
-        }
-
-        // 一层只差几微米的两点会让整列退化成针，直接并到中点
-        for (std::size_t i = 0; i + 1 < levels.size(); i += 2)
-        {
-            if (levels[i + 1] - levels[i] <= grainTol)
-            {
-                const double mid = 0.5 * (levels[i] + levels[i + 1]);
-                levels[i] = mid;
-                levels[i + 1] = mid;
-            }
-        }
-    }
-
-    // 环节点先入查找表：层点正好落在环节点上时直接复用，边界与相邻面共点
-    const double weldTol = std::max(
-        detail::kFaceMeshPointWeld,
-        1e-9 * std::max(grainSpan, stationSpan));
-
-    std::map<std::pair<long long, long long>, std::uint32_t> lookup;
-
-    for (const std::vector<Point2d>& ring : ringUv)
-    {
-        for (const Point2d& point : ring)
-            lookup.emplace(KeyOf(point.x, point.y, weldTol), point.source);
-    }
-
-    std::vector<std::uint32_t> stationNodes;
-    stationNodes.reserve(stations.size() * levelCount);
-
-    for (std::size_t k = 0; k < stations.size(); ++k)
-    {
-        const double s0 = stations[k];
-
-        for (double g : stationLevels[k])
-        {
-            const double u = grainAlongU ? g : s0;
-            const double v = grainAlongU ? s0 : g;
-
-            const auto entry = lookup.find(KeyOf(u, v, weldTol));
-
-            if (entry != lookup.end())
-            {
-                stationNodes.push_back(entry->second);
-                continue;
-            }
-
-            const BpxPoint3d position = surface.Value(u, v);
-
-            if (!m_Math.IsFinite(position))
-                return Rollback(data, nodeMark, triMark, uvMark, status);
-
-            Point2d point;
-            point.x = u;
-            point.y = v;
-            point.source =
-                static_cast<std::uint32_t>(data.Mesh.Nodes().size());
-
-            data.Mesh.Nodes().push_back(BpxMeshNode(position));
-            data.NodeUV.push_back(point);
-            lookup.emplace(KeyOf(u, v, weldTol), point.source);
-            stationNodes.push_back(point.source);
-        }
-    }
-
-    // 站与站之间逐层连四边形：退化层只剩一个三角形
-    for (std::size_t k = 0; k + 1 < stations.size(); ++k)
-    {
-        const std::vector<double>& lower = stationLevels[k];
-        const std::vector<double>& upper = stationLevels[k + 1];
-
-        const double sMid = 0.5 * (stations[k] + stations[k + 1]);
-
-        for (std::size_t j = 0; j + 1 < lower.size(); j += 2)
-        {
-            const std::uint32_t a0 = stationNodes[k * levelCount + j];
-            const std::uint32_t a1 = stationNodes[k * levelCount + j + 1];
-            const std::uint32_t b0 = stationNodes[(k + 1) * levelCount + j];
-            const std::uint32_t b1 = stationNodes[(k + 1) * levelCount + j + 1];
-
-            const double gMid =
-                0.25 * (lower[j] + lower[j + 1] + upper[j] + upper[j + 1]);
-
-            const double uMid = grainAlongU ? gMid : sMid;
-            const double vMid = grainAlongU ? sMid : gMid;
-
-            const BpxVector3d reference =
-                m_Math.NormalizedOrZero(face.Normal(uMid, vMid));
-
-            m_TopologyOps.AppendTriangle(data.Mesh, a0, b0, b1, reference);
-            m_TopologyOps.AppendTriangle(data.Mesh, a0, b1, a1, reference);
-        }
-    }
-
-    if (data.Mesh.Triangles().size() == triMark)
-        return Rollback(data, nodeMark, triMark, uvMark, status);
-
-    m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
-
-    status = BpxMeshStatus::Ok;
-
-    return true;
-}
-}  // namespace bpx::mesh

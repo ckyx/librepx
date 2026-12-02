@@ -9,8 +9,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include "BpxNs.h"
 
-BpxIntersectResidual BpxIntersectResidualAlgo(
+namespace BpxNsAlgorithms
+{
+
+BpxIntersectResidual BpxIntersectResidualAlgo::Evaluate(
     const BpxSurface3d& first,
     const BpxSurface3d& second,
     const BpxPoint3d& point,
@@ -19,13 +23,13 @@ BpxIntersectResidual BpxIntersectResidualAlgo(
     BpxIntersectResidual residual;
     residual.Point = point;
 
-    if (!BpxMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
         return residual;
 
     const BpxSurfacePointProjection projectionA =
-        BpxProjectPointOnSurfaceAlgo(first, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(first, point, tolerance);
     const BpxSurfacePointProjection projectionB =
-        BpxProjectPointOnSurfaceAlgo(second, point, tolerance);
+        BpxIntersectSupportAlgo::ProjectPoint(second, point, tolerance);
 
     if (!projectionA.Valid || !projectionB.Valid)
         return residual;
@@ -42,10 +46,10 @@ BpxIntersectResidual BpxIntersectResidualAlgo(
     const BpxVector3d normalA = first.Normal(projectionA.U, projectionA.V).Normalized();
     const BpxVector3d normalB = second.Normal(projectionB.U, projectionB.V).Normalized();
 
-    if (BpxMath::IsFinite(normalA) && BpxMath::IsFinite(normalB))
+    if (BpxNsMath::IsFinite(normalA) && BpxNsMath::IsFinite(normalB))
     {
-        double cosine = BpxMath::Dot(normalA, normalB);
-        cosine = BpxMath::Clamp(cosine, -1.0, 1.0);
+        double cosine = BpxNsMath::Dot(normalA, normalB);
+        cosine = BpxNsMath::Clamp(cosine, -1.0, 1.0);
         residual.NormalCos = cosine;
         residual.NormalAngle = std::acos(std::min(1.0, std::abs(cosine)));
     }
@@ -53,3 +57,5 @@ BpxIntersectResidual BpxIntersectResidualAlgo(
     residual.Valid = true;
     return residual;
 }
+}  // namespace BpxNsAlgorithms
+

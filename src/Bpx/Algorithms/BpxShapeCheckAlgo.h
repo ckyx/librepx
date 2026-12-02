@@ -28,6 +28,10 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /** @brief 校验问题代码 */
 enum class BpxShapeCheckCode
@@ -82,7 +86,7 @@ private:
 };
 
 /** @brief 只读拓扑校验入口 */
-class BpxShapeCheck final
+class BpxShapeCheckAlgo final
 {
 public:
     /**
@@ -95,5 +99,6 @@ public:
     static BpxShapeCheckReport Check(const BpxTpSolid& solid);
 };
 
+}  // namespace BpxNsAlgorithms
 #endif // BPX_ALGORITHMS_SHAPECHECK_H_INCLUDED
 

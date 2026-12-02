@@ -5,6 +5,10 @@
 #include "BpxSTLLog.h"
 
 #include <sstream>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -90,3 +94,5 @@ std::string BpxSTLLog::ToString() const
 
     return text.str();
 }
+}  // namespace BpxNsIo
+

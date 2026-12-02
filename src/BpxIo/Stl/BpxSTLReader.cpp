@@ -4,10 +4,10 @@
  */
 #include "BpxSTLReader.h"
 
-#include "BpxMeshNode.h"
-#include "BpxMeshNormal.h"
-#include "BpxMeshStatus.h"
-#include "BpxMeshTriangle.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxVector3d.h"
 
 #include <cmath>
@@ -17,6 +17,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -396,3 +400,5 @@ const BpxSTLReaderOptions& BpxSTLReader::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
+

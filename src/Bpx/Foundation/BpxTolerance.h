@@ -3,6 +3,10 @@
 
 #include <cmath>
 #include <limits>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 /// 默认线性容差（mm）。工业数据通常按模型尺度选择，这里只是缺省值。
 inline constexpr double BpxDefaultLinearTolerance = 1e-6;
@@ -72,4 +76,5 @@ inline bool BpxNearlyGreater(
     return a > b + tolerance;
 }
 
+}  // namespace BpxNsFoundation
 #endif

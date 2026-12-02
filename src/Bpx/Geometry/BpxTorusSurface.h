@@ -30,6 +30,10 @@
 #define BPX_GEOMETRY_TORUSSURFACE_H_INCLUDED
 
 #include "BpxSurface3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxTorusSurface final : public BpxSurface3d
 {
@@ -117,4 +121,5 @@ private:
     double m_MinorRadius = 0.0; ///< 管半径 r
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_TORUSSURFACE_H_INCLUDED

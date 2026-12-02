@@ -3,7 +3,7 @@
 - 类型化句柄 `src/Bpx/Shape/BpxSolid.h`
 - 数据实体 `src/Bpx/Topology/BpxTpSolid.h` / `.cpp`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxSolid.cpp`、`Tests/test_BpxMakers.cpp`
+- 测试 `Tests/test_BpxSolid.cpp`（构造走 `BpxTpStorage::CreateSolid`）
 
 ## 职责
 
@@ -30,7 +30,7 @@ BREP 最外层拓扑实体：一个体外加外壳，可选若干内壳（空腔
 | `InnerShellCount()` / `GetInnerShell(index)` | 内壳数量 / 越界抛 `std::out_of_range` |
 | `void Reverse() override`（继承） | 只翻自身方向标记，不级联壳与面 |
 
-当前 `BpxSolidMaker` 可以传入内壳，但不会校验空腔是否封闭；`BpxIncrementalMesh` 的
+当前 `BpxTpStorage::CreateSolid` 可以传入内壳，但不会校验空腔是否封闭；`BpxIncrementalMesh` 的
 实体三角化也只遍历外壳。
 
 ## 类型化句柄接口
@@ -40,8 +40,8 @@ BREP 最外层拓扑实体：一个体外加外壳，可选若干内壳（空腔
 
 ## 创建方式
 
-- 点环集合：`BpxSolidMaker(facePointLoops)`：内部 `BpxShellMaker` 建壳，再 `CreateSolid`。
-- BREP：`BpxSolidMaker(outerShellShape, innerShellShapes)`：外壳/内壳必须是 `Shell` 形状，
+- 点环集合：`BpxTpStorage::CreateSolid(facePointLoops)`：内部 `BpxTpStorage::CreateShell` 建壳，再 `CreateSolid`。
+- BREP：`BpxTpStorage::CreateSolid(outerShellShape, innerShellShapes)`：外壳/内壳必须是 `Shell` 形状，
   体持有它们的拥有句柄，可跨图；内壳通过 `AddInnerShell` 加入。
 
 ## 封闭流形判定
@@ -63,7 +63,7 @@ const bool closed = index.IsClosedManifoldShell(solid->OuterShell());
 ## 用法
 
 ```cpp
-BpxSolidMaker maker(
+BpxTpStorage::CreateSolid maker(
     {BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(10.0, 0.0, 0.0),
      BpxPoint3d(10.0, 10.0, 0.0), BpxPoint3d(0.0, 10.0, 0.0)});
 
@@ -78,7 +78,7 @@ if (result.IsOk())
 
 ```cpp
 // BREP：外壳 + 内壳
-BpxSolidMaker fromShells(shellShape, {innerShellShape});
+BpxTpStorage::CreateSolid fromShells(shellShape, {innerShellShape});
 ```
 
 ## 所有权与生命周期

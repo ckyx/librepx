@@ -1,4 +1,18 @@
 #include "BpxSTEPReader.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxSTEPLog.h"
 #include "BpxShape.h"
 #include "BpxShapeCheckAlgo.h"
@@ -13,7 +27,7 @@
 #include "BpxPlaneSurface.h"
 #include "BpxCurve3d.h"
 #include "BpxPoint3d.h"
-#include "BpxMesh2GL.h"
+#include "BpxMeshToGl.h"
 
 #include <algorithm>
 #include <array>
@@ -35,14 +49,14 @@ static std::string ComplexStepPath()
 }
 
 /// 测试用：单面网格 = Mesh 层三角化（+ 合并焊接）后转 GL 三角汤
-static BpxGLMesh MeshFromFace(const BpxTpFace& face,
+static BpxGlMesh MeshFromFace(const BpxTpFace& face,
                               double linearDeflection = 0.1,
                               int segmentsPerEdge = 16)
 {
     BpxIncrementalMesh tessellator(linearDeflection, 0.5, segmentsPerEdge);
     tessellator.PerformFace(face);
 
-    return BpxMesh2GL::Convert(tessellator.MergedMesh());
+    return BpxMeshToGl::Convert(tessellator.MergedMesh());
 }
 
 static double TriangleArea2(const BpxPoint3d& a,
@@ -73,7 +87,7 @@ TEST(BpxSTEPComplex, ReaderTopologyAndShapeCheck)
     const BpxTpShell& shell = solid->OuterShell();
     ASSERT_EQ(shell.FaceCount(), 12u);
 
-    BpxShapeCheckReport report = BpxShapeCheck::Check(*solid);
+    BpxShapeCheckReport report = BpxShapeCheckAlgo::Check(*solid);
     EXPECT_EQ(report.IssueCount(), 0u) << report.ToString();
     EXPECT_TRUE(report.IsValid());
 }
@@ -164,7 +178,7 @@ TEST(BpxSTEPComplex, RenderMeshAllFacesNonEmpty)
 
     for (std::size_t i = 0; i < shell.FaceCount(); ++i)
     {
-        const BpxGLMesh mesh = MeshFromFace(shell.GetFace(i), 0.1, 16);
+        const BpxGlMesh mesh = MeshFromFace(shell.GetFace(i), 0.1, 16);
         EXPECT_TRUE(mesh.HasGeometry()) << "render mesh empty at face index " << i;
         EXPECT_GT(mesh.TriangleCount(), 0u) << "face index " << i;
     }
@@ -213,7 +227,7 @@ TEST(BpxSTEPComplex, FaceMeshCoversBoundaryHeight)
     for (std::size_t i = 0; i < shell.FaceCount(); ++i)
     {
         const BpxTpFace& face = shell.GetFace(i);
-        const BpxGLMesh mesh = MeshFromFace(face, 0.1, 16);
+        const BpxGlMesh mesh = MeshFromFace(face, 0.1, 16);
         ASSERT_TRUE(mesh.HasGeometry()) << "face index " << i;
 
         double boundaryZMin = std::numeric_limits<double>::infinity();
@@ -345,7 +359,7 @@ TEST(BpxSTEPComplex, ConeNurbsIntersectionMeshFollowsBothSurfaces)
 
     EXPECT_GE(sharedNodes, 10u);
 
-    const bpx::mesh::BpxSeamReport seamReport = tessellator.ValidateSeams();
+    const BpxNsMesh::BpxSeamReport seamReport = tessellator.ValidateSeams();
     EXPECT_TRUE(seamReport.Issues.empty())
         << "shared edges must have identical segmentation on both faces: "
         << seamReport.ToString();

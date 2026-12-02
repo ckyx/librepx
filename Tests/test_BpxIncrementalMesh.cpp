@@ -12,6 +12,20 @@
  */
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxTpCoEdge.h"
 #include "BpxTpEdge.h"
 #include "BpxTpFace.h"
@@ -174,6 +188,34 @@ TEST(IncrementalMeshBasic, CubeProducesTwelveTriangles)
             EXPECT_LT(triangle.C, mesh.Nodes.size());
         }
     }
+}
+
+// IM-02b 每个面都带六段耗时，且逐面累加等于整件汇总
+TEST(IncrementalMeshBasic, CubeReportsPerFaceTiming)
+{
+    CubeFixture fixture;
+
+    BpxIncrementalMesh tessellator(0.1, 0.5);
+    ASSERT_TRUE(tessellator.Perform(fixture.Shell()));
+
+    BpxNsMesh::BpxMeshTiming total = tessellator.TotalTiming();
+    EXPECT_GT(total.Total, 0.0);
+
+    double sumTotal = 0.0;
+    double sumSum = 0.0;
+    for (std::size_t i = 0; i < tessellator.FaceCount(); ++i)
+    {
+        const BpxNsMesh::BpxMeshTiming& one = tessellator.FaceTimingAt(i);
+        // 累计口径：每段都不超过整面耗时，六段之和也不超过
+        EXPECT_GE(one.Ring, 0.0);
+        EXPECT_GE(one.Factory, 0.0);
+        EXPECT_LE(one.Sum(), one.Total + 1e-9);
+        sumTotal += one.Total;
+        sumSum += one.Sum();
+    }
+
+    EXPECT_NEAR(sumTotal, total.Total, 1e-9);
+    EXPECT_NEAR(sumSum, total.Sum(), 1e-9);
 }
 
 // IM-03 增量：同一面重复 PerformFace 直接复用已有结果

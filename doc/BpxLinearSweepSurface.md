@@ -25,7 +25,7 @@ BpxLinearSweepSurface(
 - 构造期 `Clone()` 母线，原曲线可销毁。
 - `ParameterDomain` 返回 `[first,last] × [0,1]`。
 - `Normal` 用中心差分求 \(\partial S/\partial u\)，再与 `sweepVector` 叉积；退化处返回零向量。
-- 支持直线、圆、Bézier、NURBS 等任意 `BpxCurve3d` 派生曲线，是 `BpxExtruder`
+- 支持直线、圆、Bézier、NURBS 等任意 `BpxCurve3d` 派生曲线，是 `BpxMakeExtrusion`
   侧面片的精确载体。
 
 ## BpxTranslatedCurve3d

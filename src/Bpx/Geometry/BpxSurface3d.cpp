@@ -1,5 +1,9 @@
 
 #include "BpxSurface3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 void BpxSurface3d::ParameterDomain(
     double& uMin,
@@ -38,3 +42,5 @@ bool BpxSurface3d::IsPlanar() const
     // 默认按"非平面"处理：只有参数平面能零成本给出确定答案。
     return false;
 }
+}  // namespace BpxNsGeometry
+

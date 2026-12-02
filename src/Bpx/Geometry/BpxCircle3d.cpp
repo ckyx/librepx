@@ -5,6 +5,10 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxCircle3d::BpxCircle3d(const BpxPoint3d& center,
                          const BpxVector3d& normal,
@@ -14,13 +18,13 @@ BpxCircle3d::BpxCircle3d(const BpxPoint3d& center,
     , m_Normal(normal.Normalized())
     , m_Radius(radius)
 {
-    if (!BpxMath::IsFinite(center) ||
-        !BpxMath::IsFinite(normal) ||
-        !BpxMath::IsFinite(refDirection))
+    if (!BpxNsMath::IsFinite(center) ||
+        !BpxNsMath::IsFinite(normal) ||
+        !BpxNsMath::IsFinite(refDirection))
     {
         throw std::invalid_argument("BpxCircle3d: non-finite input");
     }
-    if (!BpxMath::IsFinite(radius) || radius <= 0.0)
+    if (!BpxNsMath::IsFinite(radius) || radius <= 0.0)
     {
         throw std::invalid_argument("BpxCircle3d: radius must be finite and positive");
     }
@@ -30,7 +34,7 @@ BpxCircle3d::BpxCircle3d(const BpxPoint3d& center,
     }
 
     BpxVector3d u = refDirection;
-    u = u - m_Normal * BpxMath::Dot(u, m_Normal);
+    u = u - m_Normal * BpxNsMath::Dot(u, m_Normal);
     if (u.Length() <= 1e-15)
     {
         throw std::invalid_argument("BpxCircle3d: refDirection must not be parallel to normal");
@@ -85,8 +89,8 @@ double BpxCircle3d::Project(const BpxPoint3d& point) const
     const BpxVector3d offset(point.X() - m_Center.X(),
                              point.Y() - m_Center.Y(),
                              point.Z() - m_Center.Z());
-    const double x = BpxMath::Dot(offset, m_UDirection);
-    const double y = BpxMath::Dot(offset, m_VDirection);
+    const double x = BpxNsMath::Dot(offset, m_UDirection);
+    const double y = BpxNsMath::Dot(offset, m_VDirection);
     double angle = std::atan2(y, x);
     if (angle < 0.0)
     {
@@ -94,3 +98,5 @@ double BpxCircle3d::Project(const BpxPoint3d& point) const
     }
     return angle;
 }
+}  // namespace BpxNsGeometry
+

@@ -9,6 +9,10 @@
  */
 #ifndef BPX_MATH_POINT2D_H_INCLUDED
 #define BPX_MATH_POINT2D_H_INCLUDED
+#include "BpxNs.h"
+
+namespace BpxNsMath
+{
 
 class BpxPoint2d
 {
@@ -32,4 +36,5 @@ private:
     double m_V;
 };
 
+}  // namespace BpxNsMath
 #endif // BPX_MATH_POINT2D_H_INCLUDED

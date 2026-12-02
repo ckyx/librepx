@@ -10,6 +10,22 @@
  */
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+#include "TestShapes.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxTpCoEdge.h"
 #include "BpxTpEdge.h"
 #include "BpxTpFace.h"

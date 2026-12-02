@@ -3,6 +3,10 @@
 
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpFace::BpxTpFace(
     BpxId id,
@@ -157,3 +161,5 @@ void BpxTpFace::Reverse()
     // 曲面与外边界都不动，只有朝向翻转；Normal() 依据方向标记自动取反。
     BpxTpShape::Reverse();
 }
+}  // namespace BpxNsTopology
+

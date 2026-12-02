@@ -1,16 +1,20 @@
 #include "BpxMeshRobust.h"
 
-#include "BpxMeshMath.h"
+#include "BpxMeshDomain.h"
 #include "BpxSurface3d.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <unordered_map>
+#include <stdexcept>
+#include <string>
 #include <unordered_set>
+#include "BpxNs.h"
 
-namespace bpx::mesh
+namespace BpxNsMesh
 {
+
 namespace
 {
 bool AccumulateCurvature(const BpxSurface3d& surface,
@@ -58,13 +62,13 @@ bool AccumulateCurvature(const BpxSurface3d& surface,
 
             if (hasPrevious)
             {
-                const double step = detail::PointDistance(previousPoint, point);
+                const double step = BpxNsMeshDetail::PointDistance(previousPoint, point);
                 if (!std::isfinite(step))
                     return false;
                 arc += step;
 
                 const double cosine = std::max(
-                    -1.0, std::min(1.0, detail::Dot(previousNormal, normal) /
+                    -1.0, std::min(1.0, BpxNsMeshDetail::Dot(previousNormal, normal) /
                                             (previousNormal.Length() *
                                              normal.Length())));
                 const double angle = std::acos(cosine);
@@ -82,9 +86,71 @@ bool AccumulateCurvature(const BpxSurface3d& surface,
 }
 }  // namespace
 
+bool MeasureAxisCurvature(const BpxSurface3d& surface,
+                          bool alongU,
+                          double uMin, double uMax,
+                          double vMin, double vMax,
+                          double& arc, double& turn)
+{
+    if (!AccumulateCurvature(surface, alongU, uMin, uMax, vMin, vMax, arc, turn))
+        return false;
+
+    // 截线是三条，累加值要摊回单条，格数才是沿该方向的实际格数
+    constexpr double kLines = 3.0;
+    arc /= kLines;
+    turn /= kLines;
+
+    return true;
+}
+
+int CellsForAxisCurvature(double arc,
+                          double turn,
+                          double linearDeflection,
+                          double angularDeflection,
+                          int minCells,
+                          int maxCells,
+                          double targetEdge)
+{
+    minCells = std::max(1, minCells);
+    maxCells = std::max(minCells, maxCells);
+
+    if (!(arc > 0.0) || !std::isfinite(arc))
+        return minCells;
+
+    constexpr double kPi = 3.141592653589793238462643383279502884;
+    const double deflection = std::max(linearDeflection, 1e-12);
+    const double theta = std::max(std::min(angularDeflection, kPi), 1e-3);
+
+    // 平面（turn≈0）用最小转角下限避免 R→∞；此时弦高约束自然给出最少格数。
+    const double radius = arc / std::max(turn, theta * 0.25);
+    const double byChord = std::sqrt(8.0 * radius * deflection);
+    const double byTurn = radius * theta;
+    const double step = std::min(byChord, byTurn);
+
+    if (!(step > 0.0) || !std::isfinite(step))
+        return minCells;
+
+    const double cells = std::ceil(arc / step);
+
+    if (!std::isfinite(cells) || cells <= 0.0)
+        return minCells;
+
+    // 整件元件尺寸：曲率只决定"至少要切几格"，元件尺寸决定"最多能跨多大"。
+    // 直母线方向的曲率是 0，光靠弦高会退化成一两个大格，跨面密度就对不上。
+    double sized = cells;
+
+    if (targetEdge > 0.0 && std::isfinite(targetEdge) && arc > 0.0)
+        sized = std::max(sized, std::ceil(arc / targetEdge));
+
+    // 平面（turn≈0）的弦高约束会退化成"一两个大格"，方向密度必须由 minCells 兜底，
+    // 否则同一张平面在放大后格数反而变少（弦高随尺度线性放大所致）。
+    return static_cast<int>(
+        std::max<double>(minCells, std::min<double>(maxCells, sized)));
+}
+
 BpxMeshAcceptance EvaluateFaceMeshAcceptance(
     const BpxMesh& mesh,
-    const std::vector<detail::Point2d>& nodeUv,
+    const std::vector<BpxNsMeshDetail::Point2d>& nodeUv,
     const BpxSurface3d* surface,
     const std::vector<std::vector<BpxPoint3d>>& ringPoints,
     double linearDeflection,
@@ -154,9 +220,9 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
         const double longest = std::max({ab, bc, ca});
         const double shortest = std::min({ab, bc, ca});
 
-        const BpxVector3d cross = detail::Cross(detail::Difference(pb, pa),
-                                                detail::Difference(pc, pa));
-        const double area2 = detail::Dot(cross, cross);
+        const BpxVector3d cross = BpxNsMeshDetail::Cross(BpxNsMeshDetail::Difference(pb, pa),
+                                                BpxNsMeshDetail::Difference(pc, pa));
+        const double area2 = BpxNsMeshDetail::Dot(cross, cross);
         const double relativeArea = longest * longest * 1e-8;
 
         if (!(longest > 0.0) || !(shortest > 0.0) ||
@@ -223,7 +289,7 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
         }
 
         if (hasNode)
-            diagonal = detail::PointDistance(low, high);
+            diagonal = BpxNsMeshDetail::PointDistance(low, high);
 
         const double scale = diagonal > 0.0 ? diagonal : 1.0;
         const double matchTolerance = 1e-9 * scale;
@@ -292,7 +358,7 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
 
                         for (std::uint32_t id : it->second)
                         {
-                            const double distance = detail::PointDistance(
+                            const double distance = BpxNsMeshDetail::PointDistance(
                                 mesh.Nodes()[id].Point(), point);
 
                             if (distance <= bestDistance)
@@ -328,21 +394,21 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
                     const BpxPoint3d& pb = ring[i];
                     const BpxPoint3d& pc = ring[(i + 1) % count];
 
-                    const BpxVector3d span = detail::Difference(pc, pa);
-                    const double length2 = detail::Dot(span, span);
+                    const BpxVector3d span = BpxNsMeshDetail::Difference(pc, pa);
+                    const double length2 = BpxNsMeshDetail::Dot(span, span);
 
                     if (!(length2 > 0.0))
                         continue;
 
                     const double t = std::max(
                         0.0, std::min(1.0,
-                                      detail::Dot(detail::Difference(pb, pa), span) /
+                                      BpxNsMeshDetail::Dot(BpxNsMeshDetail::Difference(pb, pa), span) /
                                           length2));
                     const BpxPoint3d closest(pa.X() + span.X() * t,
                                              pa.Y() + span.Y() * t,
                                              pa.Z() + span.Z() * t);
 
-                    if (detail::PointDistance(pb, closest) <= collinearTolerance)
+                    if (BpxNsMeshDetail::PointDistance(pb, closest) <= collinearTolerance)
                     {
                         redundant[i] = 1;
                         --keptCount;
@@ -448,7 +514,7 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
 
                         for (const BpxPoint3d& sample : it->second)
                         {
-                            if (detail::PointDistance(sample, point) <=
+                            if (BpxNsMeshDetail::PointDistance(sample, point) <=
                                 matchTolerance)
                             {
                                 return true;
@@ -513,14 +579,6 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
             const std::uint32_t b =
                 static_cast<std::uint32_t>(interior[i] & 0xffffffffu);
 
-            const detail::Point2d& ua = nodeUv[a];
-            const detail::Point2d& ub = nodeUv[b];
-            BpxPoint3d onSurface =
-                surface->Value(0.5 * (ua.x + ub.x), 0.5 * (ua.y + ub.y));
-
-            if (!math.IsFinite(onSurface))
-                continue;
-
             const BpxPoint3d& pa = mesh.Nodes()[a].Point();
             const BpxPoint3d& pb = mesh.Nodes()[b].Point();
             const BpxPoint3d chord(
@@ -528,9 +586,52 @@ BpxMeshAcceptance EvaluateFaceMeshAcceptance(
                 0.5 * (pa.Y() + pb.Y()),
                 0.5 * (pa.Z() + pb.Z()));
 
+            // 弦高按定义量：弦中点到曲面的距离。两种估计取小——参数中点回投
+            // 在折叠/接缝 UV 上会飘到对侧（虚高到 1.6），Project 回投在参数化
+            // 病态的曲面上带反投影残差（同样虚高），取小才是真实贴合偏差。
+            double mu = 0.0;
+            double mv = 0.0;
+
+            double deviation = std::numeric_limits<double>::infinity();
+
+            if (a < nodeUv.size() && b < nodeUv.size())
+            {
+                const BpxNsMeshDetail::Point2d& ua = nodeUv[a];
+                const BpxNsMeshDetail::Point2d& ub = nodeUv[b];
+
+                const BpxPoint3d uvMid =
+                    surface->Value(0.5 * (ua.x + ub.x), 0.5 * (ua.y + ub.y));
+
+                if (math.IsFinite(uvMid))
+                    deviation = BpxNsMeshDetail::PointDistance(uvMid, chord);
+            }
+
+            // 反投影是牛顿迭代，比一次 Value 贵一个量级：参数中点已经贴合到
+            // 半个容差以内时，取小也只会更小，不可能改变"是否超差"的结论，
+            // 这次迭代可以省掉（整件网格化曾因此每张 B 样条面多花 0.2s）。
+            const bool needProject =
+                !std::isfinite(deviation) || deviation > 0.5 * linearDeflection;
+
+            if (needProject && surface->Project(chord, mu, mv))
+            {
+                const BpxPoint3d projected = surface->Value(mu, mv);
+
+                if (math.IsFinite(projected))
+                {
+                    const double projectedDeviation =
+                        BpxNsMeshDetail::PointDistance(projected, chord);
+
+                    deviation = std::isfinite(deviation)
+                                    ? std::min(deviation, projectedDeviation)
+                                    : projectedDeviation;
+                }
+            }
+
+            if (!std::isfinite(deviation))
+                continue;
+
             report.MaxChordDeviation =
-                std::max(report.MaxChordDeviation,
-                         detail::PointDistance(onSurface, chord));
+                std::max(report.MaxChordDeviation, deviation);
         }
     }
 
@@ -552,7 +653,8 @@ int CurvatureGridResolution(const BpxSurface3d& surface,
                             double angularDeflection,
                             int minCells,
                             int maxCells,
-                            std::size_t maxTriangles)
+                            std::size_t maxTriangles,
+                            double targetEdge)
 {
     minCells = std::max(1, minCells);
     maxCells = std::max(minCells, maxCells);
@@ -578,33 +680,11 @@ int CurvatureGridResolution(const BpxSurface3d& surface,
         return minCells;
     }
 
-    constexpr double kPi = 3.141592653589793238462643383279502884;
-    const double deflection = std::max(linearDeflection, 1e-12);
-    const double theta = std::max(std::min(angularDeflection, kPi), 1e-3);
-
-    const auto CellsFor = [&](double arc, double turn) -> int
-    {
-        if (!(arc > 0.0))
-            return minCells;
-
-        // 平面（turn≈0）用最小转角下限避免 R→∞；此时弦高约束自然给出最少格数。
-        const double radius = arc / std::max(turn, theta * 0.25);
-        const double byChord = std::sqrt(8.0 * radius * deflection);
-        const double byTurn = radius * theta;
-        const double step = std::min(byChord, byTurn);
-
-        if (!(step > 0.0) || !std::isfinite(step))
-            return minCells;
-
-        const double cells = std::ceil(arc / step);
-        if (!std::isfinite(cells) || cells <= 0.0)
-            return minCells;
-
-        return static_cast<int>(std::min<double>(maxCells, cells));
-    };
-
-    int resolution = std::max(CellsFor(arcU, turnU), CellsFor(arcV, turnV));
-    resolution = std::max(minCells, std::min(maxCells, resolution));
+    int resolution = std::max(
+        CellsForAxisCurvature(arcU, turnU, linearDeflection,
+                              angularDeflection, minCells, maxCells, targetEdge),
+        CellsForAxisCurvature(arcV, turnV, linearDeflection,
+                              angularDeflection, minCells, maxCells, targetEdge));
 
     if (maxTriangles > 0)
     {
@@ -656,4 +736,19 @@ double ScoreMeshAcceptance(const BpxMeshAcceptance& acceptance,
     score -= 1e-4 * static_cast<double>(acceptance.TriangleCount);
     return score;
 }
-}  // namespace bpx::mesh
+
+}  // namespace BpxNsMesh
+
+namespace BpxNsMeshDetail
+{
+void ValidateDeflection(double value, const char* name)
+{
+    if (!std::isfinite(value) || value <= 0.0)
+    {
+        throw std::invalid_argument(
+            std::string("BpxIncrementalMesh: ") + name +
+            " must be finite and positive");
+    }
+}
+}  // namespace BpxNsMeshDetail
+

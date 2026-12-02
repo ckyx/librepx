@@ -16,6 +16,10 @@
 
 #include <cstddef>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 /// 文件形态；`Auto` 仅用于读，按字节数与头部一致性自动判定
 enum class BpxSTLFormat
@@ -67,4 +71,5 @@ struct BpxSTLWriterOptions
     bool WriteFacetNormals = true;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STL_OPTIONS_H_INCLUDED

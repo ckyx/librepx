@@ -10,9 +10,25 @@
  */
 #include <gtest/gtest.h>
 
+#include "TestShapes.h"
+#include "BpxTypedShape.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxCircle3d.h"
 #include "BpxCylinderSurface.h"
-#include "BpxFaceMaker.h"
 #include "BpxHandle.h"
 #include "BpxIncrementalMesh.h"
 #include "BpxLine3d.h"
@@ -27,7 +43,6 @@
 #include "BpxTpVertex.h"
 #include "BpxTpWire.h"
 #include "BpxVector3d.h"
-#include "BpxWireMaker.h"
 
 #include <algorithm>
 #include <cmath>
@@ -267,17 +282,14 @@ TEST(MeshSeamConformity, RectangularPatchUsesUvGrid)
     for (int k = 1; k < perSide; ++k)
         border.push_back(surface->Value(0.0, 1.0 - static_cast<double>(k) / perSide));
 
-    BpxWireMaker wireMaker(border, true);
+    BpxShape borderWire = MakeWire(border, true);
+    ASSERT_FALSE(borderWire.IsNull());
 
-    auto wireResult = wireMaker.Make();
-    ASSERT_TRUE(wireResult.IsOk());
-
-    BpxFaceMaker faceMaker(surface, wireResult.Value().Shape());
-    auto faceResult = faceMaker.Make();
-    ASSERT_TRUE(faceResult.IsOk());
+    BpxFace face = BpxFace(MakeFace(surface, borderWire));
+    ASSERT_TRUE(face);
 
     BpxIncrementalMesh tessellator(0.01, 0.2, 16);
-    ASSERT_TRUE(tessellator.PerformFace(*faceResult.Value()));
+    ASSERT_TRUE(tessellator.PerformFace(*face));
 
     const BpxMesh& mesh = tessellator.MeshAt(0);
     ASSERT_EQ(mesh.Status(), BpxMeshStatus::Ok);

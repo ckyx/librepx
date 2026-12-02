@@ -7,6 +7,10 @@
 #define BPX_IO_STEP_INSTANCE_H_INCLUDED
 
 #include "BpxSTEPContext.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPInstance
 {
@@ -27,4 +31,5 @@ private:
     BpxId m_Id = 0;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_INSTANCE_H_INCLUDED

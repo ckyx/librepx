@@ -1,18 +1,21 @@
 #include "BpxIncrementalMesh.h"
 
 #include "BpxCylinderSurface.h"
-#include "BpxMeshBoundary.h"
-#include "BpxMeshDiagnostics.h"
-#include "BpxMeshFaceMesher.h"
-#include "BpxMeshMerge.h"
-#include "BpxMeshPredicates.h"
+#include "BpxTopologyOps.h"
+#include "BpxMeshRobust.h"
+#include "BpxFaceMesher.h"
+#include "BpxMeshDomain.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxMeshSampling.h"
-#include "BpxMeshSurface.h"
-#include "BpxMeshTriangulate.h"
-#include "BpxMeshTypes.h"
+#include "BpxFaceMeshBuilder.h"
+#include "BpxTriangulationOps.h"
+#include "BpxMesh.h"
 #include "BpxPlaneSurface.h"
 #include "BpxTpCoEdge.h"
 #include "BpxTpEdge.h"
+#include "BpxTpFace.h"
+#include "BpxTpVertex.h"
 #include "BpxTpWire.h"
 
 #include <algorithm>
@@ -25,6 +28,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsMesh
+{
 
 std::size_t BpxFaceMesh::NodeCount() const noexcept { return Nodes.size(); }
 std::size_t BpxFaceMesh::TriangleCount() const noexcept { return Triangles.size(); }
@@ -36,7 +43,7 @@ BpxMesh BpxIncrementalMesh::MakeRenderMesh(const BpxFaceMesh& mesh)
     result.AssignNodes(mesh.Nodes);
     result.Triangles() = mesh.Triangles;
     result.SetStatus(mesh.Status);
-    bpx::mesh::detail::BuildBoundaryEdges(result);
+    BpxNsMeshDetail::BuildBoundaryEdges(result);
     return result;
 }
 
@@ -76,17 +83,17 @@ const BpxMesh& BpxIncrementalMesh::MergedMesh() const
     constexpr double kWeldSnap = 1e-9;
     m_Merged = meshes.empty()
         ? BpxMesh{}
-        : bpx::mesh::MergeFaceMeshesWelded(meshes, kWeldSnap);
+        : BpxNsMesh::MergeFaceMeshesWelded(meshes, kWeldSnap);
     m_MergedValid = true;
     return m_Merged;
 }
 
-bpx::mesh::BpxSeamReport BpxIncrementalMesh::ValidateSeams() const
+BpxNsMesh::BpxSeamReport BpxIncrementalMesh::ValidateSeams() const
 {
-    bpx::mesh::BpxSeamRegistry registry;
+    BpxNsMesh::BpxSeamRegistry registry;
     registry.Build(m_Order);
 
-    bpx::mesh::BpxEdgeSampler sampler(m_LinearDeflection, m_AngularDeflection);
+    BpxNsMesh::BpxEdgeSampler sampler(m_LinearDeflection, m_AngularDeflection);
 
     std::unordered_map<const BpxTpFace*, const BpxMesh*> meshes;
     for (const BpxTpFace* face : m_Order)
@@ -106,9 +113,9 @@ BpxIncrementalMesh::BpxIncrementalMesh(double linearDeflection,
       m_AngularDeflection(angularDeflection),
       m_SegmentsPerEdge(segmentsPerEdge)
 {
-    bpx::mesh::detail::ValidateDeflection(
+    BpxNsMeshDetail::ValidateDeflection(
         m_LinearDeflection, "linear deflection");
-    bpx::mesh::detail::ValidateDeflection(
+    BpxNsMeshDetail::ValidateDeflection(
         m_AngularDeflection, "angular deflection");
     if (m_AngularDeflection > 3.14159265358979323846)
         throw std::invalid_argument(
@@ -125,7 +132,7 @@ std::size_t BpxIncrementalMesh::SegmentsPerEdge() const noexcept
 
 void BpxIncrementalMesh::SetLinearDeflection(double value)
 {
-    bpx::mesh::detail::ValidateDeflection(value, "linear deflection");
+    BpxNsMeshDetail::ValidateDeflection(value, "linear deflection");
     if (value == m_LinearDeflection) return;
     m_LinearDeflection = value;
     for (auto& entry : m_Records) entry.second.Valid = false;
@@ -135,7 +142,7 @@ void BpxIncrementalMesh::SetLinearDeflection(double value)
 
 void BpxIncrementalMesh::SetAngularDeflection(double value)
 {
-    bpx::mesh::detail::ValidateDeflection(value, "angular deflection");
+    BpxNsMeshDetail::ValidateDeflection(value, "angular deflection");
     if (value > 3.14159265358979323846)
         throw std::invalid_argument(
             "BpxIncrementalMesh: angular deflection must not exceed pi");
@@ -158,6 +165,96 @@ bool BpxIncrementalMesh::Perform(const BpxTpShell& shell)
         m_Done = false;
         InvalidateMerged();
         return false;
+    }
+
+    // 整件尺度先算一次：目标元件边长 = max(4 倍弦高容差, 5% 整件对角线)。
+    // 每张面各自按自己的包围盒取尺度，大面会只剩几个大三角、小面又密得发黑，
+    // 跨面密度对不上——整件网格必须共用同一个元件尺寸。
+    m_TargetEdge = 0.0;
+    {
+        bool first = true;
+        double lo[3] = {0.0, 0.0, 0.0};
+        double hi[3] = {0.0, 0.0, 0.0};
+
+        const auto addPoint = [&](const BpxPoint3d& point)
+        {
+            const double xyz[3] = {point.X(), point.Y(), point.Z()};
+
+            for (int k = 0; k < 3; ++k)
+            {
+                lo[k] = first ? xyz[k] : std::min(lo[k], xyz[k]);
+                hi[k] = first ? xyz[k] : std::max(hi[k], xyz[k]);
+            }
+
+            first = false;
+        };
+
+        const auto addWire = [&](const BpxTpWire& wire)
+        {
+            for (std::size_t i = 0; i < wire.CoEdgeCount(); ++i)
+            {
+                const BpxTpEdge& edge = wire.GetCoEdge(i).GetEdge();
+                addPoint(edge.StartVertex().Point());
+                addPoint(edge.EndVertex().Point());
+            }
+        };
+
+        for (std::size_t i = 0; i < shell.FaceCount(); ++i)
+        {
+            const BpxTpFace& face = shell.GetFace(i);
+            addWire(face.OuterWire());
+
+            for (std::size_t w = 0; w < face.InnerWireCount(); ++w)
+                addWire(face.GetInnerWire(w));
+        }
+
+        if (!first)
+        {
+            const double dx = hi[0] - lo[0];
+            const double dy = hi[1] - lo[1];
+            const double dz = hi[2] - lo[2];
+
+            m_TargetEdge = std::max(4.0 * m_LinearDeflection,
+                                    0.05 * std::sqrt(dx * dx + dy * dy + dz * dz));
+        }
+    }
+
+    // 边界加密表：只有"两侧面都不是平面"的边按元件尺寸分段。
+    // 裁剪环上的长直边原本只有两个端点（直线判据把整条共线边塌成 2 点），
+    // 孔/缝两侧的点因此相距上百毫米，内部撒点再多也只能连出细长条。平面
+    // 被排除在外：平面上加密会破坏"矩形面两三角"的既有契约。
+    m_EdgeRefineSet.clear();
+
+    {
+        std::unordered_map<const BpxTpEdge*, std::pair<int, bool>> usage;
+
+        for (std::size_t i = 0; i < shell.FaceCount(); ++i)
+        {
+            const BpxTpFace& face = shell.GetFace(i);
+            const bool curved = !face.Surface().IsPlanar();
+
+            const auto note = [&](const BpxTpWire& wire)
+            {
+                for (std::size_t k = 0; k < wire.CoEdgeCount(); ++k)
+                {
+                    const BpxTpEdge& edge = wire.GetCoEdge(k).GetEdge();
+                    auto& slot = usage[&edge];
+                    ++slot.first;
+                    slot.second = slot.second || !curved;
+                }
+            };
+
+            note(face.OuterWire());
+
+            for (std::size_t w = 0; w < face.InnerWireCount(); ++w)
+                note(face.GetInnerWire(w));
+        }
+
+        for (const auto& entry : usage)
+        {
+            if (entry.second.first >= 1 && !entry.second.second)
+                m_EdgeRefineSet.insert(entry.first);
+        }
     }
 
     // 本次壳的面集合；成功遍历后再移除已不属于该壳的缓存。
@@ -203,7 +300,8 @@ bool BpxIncrementalMesh::PerformFace(const BpxTpFace& face)
     FaceRecord candidate;
     candidate.Mesh.FaceId = face.Id();
     const bool ok = BuildFaceMesh(
-        face, m_LinearDeflection, m_AngularDeflection, candidate.Mesh);
+        face, m_LinearDeflection, m_AngularDeflection, candidate.Mesh,
+        candidate.Timing);
     candidate.Render = MakeRenderMesh(candidate.Mesh);
     candidate.Signature = signature;
     candidate.Valid = ok;
@@ -273,6 +371,34 @@ const BpxFaceMesh& BpxIncrementalMesh::FaceMeshAt(std::size_t index) const
     return m_Records.at(face).Mesh;
 }
 
+const BpxNsMesh::BpxMeshTiming&
+BpxIncrementalMesh::FaceTimingAt(std::size_t index) const
+{
+    const BpxTpFace* face = m_Order.at(index);
+    return m_Records.at(face).Timing;
+}
+
+BpxNsMesh::BpxMeshTiming BpxIncrementalMesh::TotalTiming() const
+{
+    BpxNsMesh::BpxMeshTiming total;
+    for (const BpxTpFace* face : m_Order)
+    {
+        const auto it = m_Records.find(face);
+        if (it == m_Records.end())
+            continue;
+
+        const BpxNsMesh::BpxMeshTiming& one = it->second.Timing;
+        total.Ring += one.Ring;
+        total.Factory += one.Factory;
+        total.Repair += one.Repair;
+        total.Smooth += one.Smooth;
+        total.Refine += one.Refine;
+        total.Finalize += one.Finalize;
+        total.Total += one.Total;
+    }
+    return total;
+}
+
 bool BpxIncrementalMesh::FaceSignature::Equals(
     const FaceSignature& other) const noexcept
 {
@@ -338,28 +464,33 @@ BpxIncrementalMesh::MakeSignature(const BpxTpFace& face) const
 bool BpxIncrementalMesh::BuildFaceMesh(const BpxTpFace& face,
                                       double linearDeflection,
                                       double angularDeflection,
-                                      BpxFaceMesh& mesh) const
+                                      BpxFaceMesh& mesh,
+                                      BpxNsMesh::BpxMeshTiming& timing) const
 {
     mesh.Nodes.clear();
     mesh.Triangles.clear();
     mesh.Status = BpxMeshStatus::Empty;
+    timing = BpxNsMesh::BpxMeshTiming();
 
     const auto* cylinder =
         dynamic_cast<const BpxCylinderSurface*>(&face.Surface());
     const bool analyticTrim = face.Surface().IsPlanar() || cylinder != nullptr;
 
-    bpx::mesh::BpxFaceMeshOptions options;
+    BpxNsMesh::BpxMeshOptions options;
     options.LinearDeflection = linearDeflection;
     options.AngularDeflection = angularDeflection;
     options.SegmentsPerEdge = static_cast<int>(m_SegmentsPerEdge);
     // 壳网格口径：共享边只按规范采样分段，禁止单面自行在直边上插点，
     // 否则相邻面拿到的分段数不同，接缝处出现 T-junction。
     options.AllowBoundaryRefine = false;
+    options.TargetEdgeLength = m_TargetEdge;
+    options.EdgeRefineSet = &m_EdgeRefineSet;
+    options.EdgeSegmentLength = m_TargetEdge;
 
     // 单面网格化统一走 Mesh 层流水线（环准备 → 路径派发 → 细化 → 收尾），
     // 保证与壳网格、接缝校验使用同一套采样与裁剪口径。
-    bpx::mesh::BpxEdgeSampler sampler(linearDeflection, angularDeflection);
-    const BpxMesh built = bpx::mesh::BuildFaceMesh(face, options, sampler);
+    BpxNsMesh::BpxEdgeSampler sampler(linearDeflection, angularDeflection);
+    const BpxMesh built = BpxNsMesh::BuildFaceMesh(face, options, sampler, &timing);
 
     if (built.Status() != BpxMeshStatus::Ok || built.Triangles().empty())
     {
@@ -372,10 +503,7 @@ bool BpxIncrementalMesh::BuildFaceMesh(const BpxTpFace& face,
         if (analyticTrim)
             return false;
 
-        if (analyticTrim)
-            return false;
-
-        return bpx::mesh::detail::BuildParametricFallback(
+        return BpxNsMeshDetail::BuildParametricFallback(
             face, linearDeflection, mesh);
     }
 
@@ -393,3 +521,202 @@ bool BpxIncrementalMesh::BuildFaceMesh(const BpxTpFace& face,
 
     return true;
 }
+namespace
+{
+BpxVector3d GeometricNormal(const BpxPoint3d& a,
+                            const BpxPoint3d& b,
+                            const BpxPoint3d& c)
+{
+    const BpxVector3d ab = BpxNsMeshDetail::Difference(b, a);
+    const BpxVector3d ac = BpxNsMeshDetail::Difference(c, a);
+    return BpxNsMeshDetail::Cross(ab, ac);
+}
+
+BpxVector3d TriangleNormal(const BpxMesh& mesh,
+                           const BpxMeshTriangle& triangle)
+{
+    if (triangle.A >= mesh.Nodes().size() ||
+        triangle.B >= mesh.Nodes().size() ||
+        triangle.C >= mesh.Nodes().size())
+    {
+        return BpxVector3d(0.0, 0.0, 0.0);
+    }
+
+    return GeometricNormal(mesh.Nodes()[triangle.A].Point(),
+                           mesh.Nodes()[triangle.B].Point(),
+                           mesh.Nodes()[triangle.C].Point())
+        .Normalized();
+}
+
+BpxMeshStatus MergeStatus(const std::vector<const BpxMesh*>& faces)
+{
+    bool hasTriangles = false;
+
+    for (const BpxMesh* face : faces)
+    {
+        if (face == nullptr || face->Triangles().empty())
+            continue;
+
+        hasTriangles = true;
+
+        if (face->Status() != BpxMeshStatus::Ok &&
+            face->Status() != BpxMeshStatus::Empty)
+        {
+            return face->Status();
+        }
+    }
+
+    return hasTriangles ? BpxMeshStatus::Ok : BpxMeshStatus::Empty;
+}
+
+BpxVector3d SourceCornerNormal(const BpxMesh& source,
+                               std::size_t triangleIndex,
+                               const BpxMeshTriangle& triangle,
+                               int corner)
+{
+    if (source.HasCornerNormals())
+        return source.CornerNormals()[triangleIndex * 3 + corner].Vector();
+
+    if (source.HasNodeNormals())
+    {
+        const std::uint32_t node = corner == 0
+                                       ? triangle.A
+                                       : (corner == 1 ? triangle.B : triangle.C);
+        return source.Normals()[node].Vector();
+    }
+
+    return TriangleNormal(source, triangle);
+}
+}  // namespace
+
+BpxMesh MergeFaceMeshes(const std::vector<const BpxMesh*>& faces)
+{
+    BpxMesh merged;
+
+    for (const BpxMesh* face : faces)
+    {
+        if (face == nullptr || face->Triangles().empty())
+            continue;
+
+        const std::uint32_t offset =
+            static_cast<std::uint32_t>(merged.Nodes().size());
+        const bool hasNormals = face->HasNodeNormals();
+
+        for (std::size_t i = 0; i < face->Nodes().size(); ++i)
+        {
+            merged.Nodes().push_back(face->Nodes()[i]);
+            merged.Normals().push_back(
+                hasNormals ? face->Normals()[i] : BpxMeshNormal());
+        }
+
+        for (const BpxMeshTriangle& triangle : face->Triangles())
+        {
+            merged.Triangles().push_back(BpxMeshTriangle{
+                triangle.A + offset, triangle.B + offset,
+                triangle.C + offset});
+        }
+    }
+
+    if (merged.Triangles().empty())
+    {
+        merged.SetStatus(BpxMeshStatus::Empty);
+        return merged;
+    }
+
+    // 缺逐节点法向的面用三角形几何法向补齐；有法向的统一归一到单位长度
+    std::vector<BpxVector3d> accumulator(merged.Nodes().size(),
+                                         BpxVector3d(0.0, 0.0, 0.0));
+
+    for (const BpxMeshTriangle& triangle : merged.Triangles())
+    {
+        const BpxVector3d normal = TriangleNormal(merged, triangle);
+
+        const std::uint32_t corners[3] = {triangle.A, triangle.B, triangle.C};
+
+        for (std::uint32_t node : corners)
+        {
+            if (node < accumulator.size())
+            {
+                const BpxVector3d sum = accumulator[node];
+                accumulator[node] = BpxVector3d(sum.X() + normal.X(),
+                                                sum.Y() + normal.Y(),
+                                                sum.Z() + normal.Z());
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < merged.Nodes().size(); ++i)
+    {
+        BpxVector3d normal = merged.Normals()[i].Vector();
+        double length = normal.Length();
+
+        if (!(std::isfinite(length) && length > 1e-12))
+        {
+            normal = accumulator[i];
+            length = normal.Length();
+        }
+
+        merged.Normals()[i] =
+            (std::isfinite(length) && length > 1e-12)
+                ? BpxMeshNormal(normal * (1.0 / length))
+                : BpxMeshNormal(BpxVector3d(0.0, 0.0, 1.0));
+    }
+
+    merged.SetStatus(MergeStatus(faces));
+    return merged;
+}
+
+BpxMesh MergeFaceMeshesWelded(const std::vector<const BpxMesh*>& faces,
+                              double snap)
+{
+    BpxMesh merged;
+
+    BpxNodeTable table(snap);
+    std::vector<BpxMeshNormal> cornerNormals;
+
+    for (const BpxMesh* face : faces)
+    {
+        if (face == nullptr || face->Triangles().empty())
+            continue;
+
+        std::vector<std::uint32_t> remap(face->Nodes().size());
+
+        for (std::size_t i = 0; i < face->Nodes().size(); ++i)
+            remap[i] = table.InsertOrFind(face->Nodes()[i].Point());
+
+        for (std::size_t t = 0; t < face->Triangles().size(); ++t)
+        {
+            const BpxMeshTriangle& triangle = face->Triangles()[t];
+
+            merged.Triangles().push_back(BpxMeshTriangle{
+                remap[triangle.A], remap[triangle.B], remap[triangle.C]});
+
+            for (int corner = 0; corner < 3; ++corner)
+            {
+                cornerNormals.push_back(BpxMeshNormal(
+                    SourceCornerNormal(*face, t, triangle, corner)));
+            }
+        }
+    }
+
+    if (merged.Triangles().empty())
+    {
+        merged.SetStatus(BpxMeshStatus::Empty);
+        return merged;
+    }
+
+    merged.Nodes().reserve(table.Size());
+
+    for (std::size_t i = 0; i < table.Size(); ++i)
+    {
+        merged.Nodes().push_back(
+            BpxMeshNode(table.Point(static_cast<std::uint32_t>(i))));
+    }
+
+    merged.Normals().clear();
+    merged.CornerNormals() = std::move(cornerNormals);
+    merged.SetStatus(MergeStatus(faces));
+    return merged;
+}
+}  // namespace BpxNsMesh
+

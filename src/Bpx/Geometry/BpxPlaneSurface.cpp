@@ -1,11 +1,15 @@
 
 #include "BpxPlaneSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxPlaneSurface::BpxPlaneSurface(
     const BpxPoint3d& origin,
@@ -57,17 +61,17 @@ bool BpxPlaneSurface::Project(
     double& u,
     double& v) const
 {
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
 
     const BpxVector3d offset =
-        BpxGeometryMath::VectorBetween(m_Origin, point);
+        BpxNsMath::VectorBetween(m_Origin, point);
 
-    const double uu = BpxGeometryMath::Dot(m_UDirection, m_UDirection);
-    const double uv = BpxGeometryMath::Dot(m_UDirection, m_VDirection);
-    const double vv = BpxGeometryMath::Dot(m_VDirection, m_VDirection);
+    const double uu = BpxNsMath::Dot(m_UDirection, m_UDirection);
+    const double uv = BpxNsMath::Dot(m_UDirection, m_VDirection);
+    const double vv = BpxNsMath::Dot(m_VDirection, m_VDirection);
 
     const double determinant = uu * vv - uv * uv;
 
@@ -76,8 +80,8 @@ bool BpxPlaneSurface::Project(
         return false;
     }
 
-    const double du = BpxGeometryMath::Dot(m_UDirection, offset);
-    const double dv = BpxGeometryMath::Dot(m_VDirection, offset);
+    const double du = BpxNsMath::Dot(m_UDirection, offset);
+    const double dv = BpxNsMath::Dot(m_VDirection, offset);
 
     u = (du * vv - dv * uv) / determinant;
     v = (dv * uu - du * uv) / determinant;
@@ -119,3 +123,5 @@ const BpxVector3d& BpxPlaneSurface::NormalDirection() const noexcept
 {
     return m_Normal;
 }
+}  // namespace BpxNsGeometry
+

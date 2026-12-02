@@ -16,6 +16,10 @@
 
 #include "BpxHandle.h"
 #include "BpxPoint2d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxCurve2d : public BpxRefCounted
 {
@@ -27,4 +31,5 @@ public:
     virtual BpxHandle<BpxCurve2d> Clone() const = 0;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_CURVE2D_H_INCLUDED

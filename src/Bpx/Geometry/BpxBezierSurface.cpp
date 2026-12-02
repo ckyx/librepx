@@ -1,10 +1,14 @@
 #include "BpxBezierSurface.h"
 
-#include "BpxGeometryMath.h"
+#include "BpxMath.h"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 namespace
 {
@@ -36,7 +40,7 @@ void ValidateControlNet(
 
         for (const BpxPoint3d& point : row)
         {
-            if (!BpxGeometryMath::IsFinite(point))
+            if (!BpxNsMath::IsFinite(point))
             {
                 throw std::invalid_argument(
                     "BpxBezierSurface: control point coordinate is not finite.");
@@ -62,12 +66,12 @@ BpxPoint3d EvaluateValue(
 
     for (std::size_t i = 0; i < rows; ++i)
     {
-        const double bu = BpxGeometryMath::Bernstein(i, uDegree, u);
+        const double bu = BpxNsMath::Bernstein(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
             const double weight =
-                bu * BpxGeometryMath::Bernstein(j, vDegree, v);
+                bu * BpxNsMath::Bernstein(j, vDegree, v);
             const BpxPoint3d& point = controlNet[i][j];
 
             x += weight * point.X();
@@ -97,12 +101,12 @@ BpxVector3d EvaluatePartialU(
     for (std::size_t i = 0; i < rows; ++i)
     {
         const double dbu =
-            BpxGeometryMath::BernsteinDerivative(i, uDegree, u);
+            BpxNsMath::BernsteinDerivative(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
             const double weight =
-                dbu * BpxGeometryMath::Bernstein(j, vDegree, v);
+                dbu * BpxNsMath::Bernstein(j, vDegree, v);
             const BpxPoint3d& point = controlNet[i][j];
 
             x += weight * point.X();
@@ -131,12 +135,12 @@ BpxVector3d EvaluatePartialV(
 
     for (std::size_t i = 0; i < rows; ++i)
     {
-        const double bu = BpxGeometryMath::Bernstein(i, uDegree, u);
+        const double bu = BpxNsMath::Bernstein(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
             const double weight =
-                bu * BpxGeometryMath::BernsteinDerivative(j, vDegree, v);
+                bu * BpxNsMath::BernsteinDerivative(j, vDegree, v);
             const BpxPoint3d& point = controlNet[i][j];
 
             x += weight * point.X();
@@ -192,12 +196,12 @@ BpxPoint3d BpxBezierSurface::Value(double u, double v) const
 
     for (std::size_t i = 0; i < rows; ++i)
     {
-        const double bu = BpxGeometryMath::Bernstein(i, uDegree, u);
+        const double bu = BpxNsMath::Bernstein(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
             const double weight =
-                bu * BpxGeometryMath::Bernstein(j, vDegree, v);
+                bu * BpxNsMath::Bernstein(j, vDegree, v);
 
             const BpxPoint3d& point = m_ControlNet[i][j];
 
@@ -228,16 +232,16 @@ BpxVector3d BpxBezierSurface::Normal(double u, double v) const
 
     for (std::size_t i = 0; i < rows; ++i)
     {
-        const double bu = BpxGeometryMath::Bernstein(i, uDegree, u);
+        const double bu = BpxNsMath::Bernstein(i, uDegree, u);
         const double dbu =
-            BpxGeometryMath::BernsteinDerivative(i, uDegree, u);
+            BpxNsMath::BernsteinDerivative(i, uDegree, u);
 
         for (std::size_t j = 0; j < columns; ++j)
         {
             const double bv =
-                BpxGeometryMath::Bernstein(j, vDegree, v);
+                BpxNsMath::Bernstein(j, vDegree, v);
             const double dbv =
-                BpxGeometryMath::BernsteinDerivative(j, vDegree, v);
+                BpxNsMath::BernsteinDerivative(j, vDegree, v);
 
             const BpxPoint3d& point = m_ControlNet[i][j];
 
@@ -282,7 +286,7 @@ bool BpxBezierSurface::Project(
     double& u,
     double& v) const
 {
-    if (!BpxGeometryMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
@@ -305,7 +309,7 @@ bool BpxBezierSurface::Project(
             const double seedV =
                 static_cast<double>(j) / static_cast<double>(kSeedSamples - 1);
 
-            const BpxVector3d delta = BpxGeometryMath::VectorBetween(
+            const BpxVector3d delta = BpxNsMath::VectorBetween(
                 point, EvaluateValue(m_ControlNet, seedU, seedV));
 
             const double distance = delta.Length();
@@ -331,7 +335,7 @@ bool BpxBezierSurface::Project(
     double currentU = bestU;
     double currentV = bestV;
 
-    BpxVector3d residual = BpxGeometryMath::VectorBetween(
+    BpxVector3d residual = BpxNsMath::VectorBetween(
         point, EvaluateValue(m_ControlNet, currentU, currentV));
 
     double residualLength = residual.Length();
@@ -350,12 +354,12 @@ bool BpxBezierSurface::Project(
         const BpxVector3d partialV =
             EvaluatePartialV(m_ControlNet, currentU, currentV);
 
-        const double a = BpxGeometryMath::Dot(partialU, partialU);
-        const double b = BpxGeometryMath::Dot(partialU, partialV);
-        const double c = BpxGeometryMath::Dot(partialV, partialV);
+        const double a = BpxNsMath::Dot(partialU, partialU);
+        const double b = BpxNsMath::Dot(partialU, partialV);
+        const double c = BpxNsMath::Dot(partialV, partialV);
 
-        const double g = BpxGeometryMath::Dot(partialU, residual);
-        const double h = BpxGeometryMath::Dot(partialV, residual);
+        const double g = BpxNsMath::Dot(partialU, residual);
+        const double h = BpxNsMath::Dot(partialV, residual);
 
         const double determinant = a * c - b * b;
 
@@ -383,12 +387,12 @@ bool BpxBezierSurface::Project(
             double candidateU = currentU - step * deltaU;
             double candidateV = currentV - step * deltaV;
 
-            candidateU = BpxGeometryMath::Clamp(
+            candidateU = BpxNsMath::Clamp(
                 candidateU, -kBoundTolerance, 1.0 + kBoundTolerance);
-            candidateV = BpxGeometryMath::Clamp(
+            candidateV = BpxNsMath::Clamp(
                 candidateV, -kBoundTolerance, 1.0 + kBoundTolerance);
 
-            BpxVector3d candidateResidual = BpxGeometryMath::VectorBetween(
+            BpxVector3d candidateResidual = BpxNsMath::VectorBetween(
                 point,
                 EvaluateValue(m_ControlNet, candidateU, candidateV));
 
@@ -455,3 +459,5 @@ const BpxPoint3d& BpxBezierSurface::ControlPoint(
 {
     return m_ControlNet.at(row).at(column);
 }
+}  // namespace BpxNsGeometry
+

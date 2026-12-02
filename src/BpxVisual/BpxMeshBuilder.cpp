@@ -1,10 +1,13 @@
 /**
  * @file BpxMeshBuilder.cpp
- * @brief   面 → 显示三角汤：先走显示三角化，失败回退产品网格
+ * @brief   面 → 显示三角汤：直接用产品网格
+ *
+ * 显示与 STL 导出共用 `BpxIncrementalMesh` 这一份三角化：屏幕上看到的三角
+ * 就是导出的三角。此前这里另有一套"显示三角化"，两套口径不一致时会表现为
+ * "STL 正常、画面少一半"，条带/放射端面之类的新做法也要在两处各实现一遍。
  */
 #include "BpxMeshBuilder.h"
 
-#include "BpxDisplayTessellator.h"
 #include "BpxIncrementalMesh.h"
 #include "BpxTpFace.h"
 #include "BpxTpShell.h"
@@ -13,10 +16,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 namespace
 {
-/// 角度容差：与 BpxVisualShape 的线框采样保持同一口径（0.5 rad ≈ 28.6°）
+/// 角度容差：与 BpxVShape 的线框采样保持同一口径（0.5 rad ≈ 28.6°）
 constexpr double kAngularDeflection = 0.5;
 
 BpxVec3f ToVec3f(const BpxPoint3d& point) noexcept
@@ -26,81 +33,33 @@ BpxVec3f ToVec3f(const BpxPoint3d& point) noexcept
                     static_cast<float>(point.Z()));
 }
 
-/// 追加一个三角形；三个顶点共用同一个（平面着色）法向
+/// 追加一个三角形，三个顶点各带自己的法向（解析法向，光滑着色）
 void AppendTriangle(BpxTriangleMesh& mesh,
-                    const BpxVec3f& a,
-                    const BpxVec3f& b,
-                    const BpxVec3f& c,
-                    const BpxVec3f& normal)
+                    const BpxVec3f& a, const BpxVec3f& na,
+                    const BpxVec3f& b, const BpxVec3f& nb,
+                    const BpxVec3f& c, const BpxVec3f& nc)
 {
-    const BpxVec3f vertices[3] = {a, b, c};
+    const BpxVec3f positions[3] = {a, b, c};
+    const BpxVec3f normals[3] = {na, nb, nc};
 
-    for (const BpxVec3f& vertex : vertices)
+    for (int corner = 0; corner < 3; ++corner)
     {
-        mesh.Positions.push_back(vertex.X);
-        mesh.Positions.push_back(vertex.Y);
-        mesh.Positions.push_back(vertex.Z);
+        mesh.Positions.push_back(positions[corner].X);
+        mesh.Positions.push_back(positions[corner].Y);
+        mesh.Positions.push_back(positions[corner].Z);
 
-        mesh.Normals.push_back(normal.X);
-        mesh.Normals.push_back(normal.Y);
-        mesh.Normals.push_back(normal.Z);
+        mesh.Normals.push_back(normals[corner].X);
+        mesh.Normals.push_back(normals[corner].Y);
+        mesh.Normals.push_back(normals[corner].Z);
     }
 }
 
-/**
- * @brief 回退路径：产品网格 → 三角汤
- *
- * 只在显示三角化拒绝这个面（裁剪环退化、耳切失败、超出规模上限等）时使用。
- * 三角形来自 BpxIncrementalMesh，所以形状不如显示路径规整，但保证有面。
- */
-BpxTriangleMesh PackProductMesh(const BpxTpFace& face,
-                                double linearDeflection,
-                                int segmentsPerEdge)
+/// 补包围盒并标记有几何
+void FinishMesh(BpxTriangleMesh& mesh)
 {
-    BpxIncrementalMesh tessellator(
-        linearDeflection,
-        kAngularDeflection,
-        static_cast<std::size_t>(std::max(1, segmentsPerEdge)));
-
-    if (!tessellator.PerformFace(face) || tessellator.FaceCount() == 0)
-    {
-        return BpxTriangleMesh();
-    }
-
-    const BpxFaceMesh& faceMesh = tessellator.FaceMeshAt(0);
-    BpxTriangleMesh mesh;
-
-    for (const BpxMeshTriangle& triangle : faceMesh.Triangles)
-    {
-        if (triangle.A >= faceMesh.Nodes.size() ||
-            triangle.B >= faceMesh.Nodes.size() ||
-            triangle.C >= faceMesh.Nodes.size())
-        {
-            continue;
-        }
-
-        const BpxVec3f a = ToVec3f(faceMesh.Nodes[triangle.A]);
-        const BpxVec3f b = ToVec3f(faceMesh.Nodes[triangle.B]);
-        const BpxVec3f c = ToVec3f(faceMesh.Nodes[triangle.C]);
-
-        BpxVec3f geometric = BpxCross(b - a, c - a);
-
-        const float areaSquared = BpxDot(geometric, geometric);
-
-        if (!std::isfinite(areaSquared) || areaSquared <= 0.0f)
-        {
-            // 退化三角形（三点共线）不参与着色，避免零面积面片
-            continue;
-        }
-
-        geometric = BpxNormalize(geometric);
-
-        AppendTriangle(mesh, a, b, c, geometric);
-    }
-
     if (mesh.Positions.empty())
     {
-        return BpxTriangleMesh();
+        return;
     }
 
     BpxVec3f min(mesh.Positions[0], mesh.Positions[1], mesh.Positions[2]);
@@ -124,6 +83,83 @@ BpxTriangleMesh PackProductMesh(const BpxTpFace& face,
     mesh.Min = min;
     mesh.Max = max;
     mesh.HasGeometry = true;
+}
+
+/**
+ * @brief 产品网格（单面）→ 三角汤
+ *
+ * 顶点法向取网格自带的解析法向；缺失时退回三角形几何法向。绕序已是
+ * "与面法向同向"，所以调用方可以直接开背面剔除。
+ */
+void AppendFaceMesh(BpxTriangleMesh& mesh, const BpxMesh& faceMesh)
+{
+    const bool hasNormals = faceMesh.HasNodeNormals() &&
+                            faceMesh.Normals().size() == faceMesh.Nodes().size();
+    const std::size_t nodeCount = faceMesh.Nodes().size();
+
+    for (const BpxMeshTriangle& triangle : faceMesh.Triangles())
+    {
+        if (triangle.A >= nodeCount || triangle.B >= nodeCount ||
+            triangle.C >= nodeCount)
+        {
+            continue;
+        }
+
+        const BpxVec3f a = ToVec3f(faceMesh.Nodes()[triangle.A].Point());
+        const BpxVec3f b = ToVec3f(faceMesh.Nodes()[triangle.B].Point());
+        const BpxVec3f c = ToVec3f(faceMesh.Nodes()[triangle.C].Point());
+
+        BpxVec3f geometric = BpxCross(b - a, c - a);
+        const float areaSquared = BpxDot(geometric, geometric);
+
+        if (!std::isfinite(areaSquared) || areaSquared <= 0.0f)
+        {
+            // 退化三角形（三点共线）不参与着色，避免零面积面片
+            continue;
+        }
+
+        geometric = BpxNormalize(geometric);
+
+        const auto NodeNormal = [&](std::uint32_t node) -> BpxVec3f
+        {
+            if (!hasNormals)
+            {
+                return geometric;
+            }
+
+            const BpxMeshNormal& normal = faceMesh.Normals()[node];
+
+            return BpxVec3f(static_cast<float>(normal.X()),
+                            static_cast<float>(normal.Y()),
+                            static_cast<float>(normal.Z()));
+        };
+
+        AppendTriangle(mesh, a, NodeNormal(triangle.A), b, NodeNormal(triangle.B),
+                       c, NodeNormal(triangle.C));
+    }
+}
+
+/**
+ * @brief 产品网格 → 三角汤（显示与 STL 共用的唯一路径）
+ */
+BpxTriangleMesh PackProductMesh(const BpxTpFace& face,
+                                double linearDeflection,
+                                int segmentsPerEdge)
+{
+    BpxIncrementalMesh tessellator(
+        linearDeflection,
+        kAngularDeflection,
+        static_cast<std::size_t>(std::max(1, segmentsPerEdge)));
+
+    BpxTriangleMesh mesh;
+
+    if (!tessellator.PerformFace(face) || tessellator.FaceCount() == 0)
+    {
+        return mesh;
+    }
+
+    AppendFaceMesh(mesh, tessellator.MeshAt(0));
+    FinishMesh(mesh);
 
     return mesh;
 }
@@ -165,20 +201,9 @@ BpxTriangleMesh BpxMeshBuilder::FromFace(
     double linearDeflection,
     int segmentsPerEdge)
 {
-    const double deflection = linearDeflection > 0.0 ? linearDeflection : 0.1;
-
-    bpx::visual::BpxDisplayTessellationOptions options;
-    options.LinearDeflection = deflection;
-    options.AngularDeflection = kAngularDeflection;
-
-    BpxTriangleMesh mesh;
-
-    if (bpx::visual::TessellateFaceForDisplay(face, options, mesh))
-    {
-        return mesh;
-    }
-
-    return PackProductMesh(face, deflection, segmentsPerEdge);
+    return PackProductMesh(face,
+                           linearDeflection > 0.0 ? linearDeflection : 0.1,
+                           segmentsPerEdge);
 }
 
 BpxTriangleMesh BpxMeshBuilder::FromShell(
@@ -186,15 +211,26 @@ BpxTriangleMesh BpxMeshBuilder::FromShell(
     double linearDeflection,
     int segmentsPerEdge)
 {
+    // 整壳一次性网化：目标元件边长按整件包围盒统一定，跨面密度才一致，
+    // 共享边两侧的采样点也来自同一套容差，不会出现 T 形接缝。
+    BpxIncrementalMesh tessellator(
+        linearDeflection > 0.0 ? linearDeflection : 0.1,
+        kAngularDeflection,
+        static_cast<std::size_t>(std::max(1, segmentsPerEdge)));
+
     BpxTriangleMesh mesh;
 
-    // 逐面构建后合并：公共边上两侧面的采样点来自同一条边、同一套容差，
-    // 因此拼接处不会出现 T 形接缝。
-    for (std::size_t i = 0; i < shell.FaceCount(); ++i)
+    if (!tessellator.Perform(shell))
     {
-        AppendMesh(mesh,
-                   FromFace(shell.GetFace(i), linearDeflection, segmentsPerEdge));
+        return mesh;
     }
+
+    for (std::size_t i = 0; i < tessellator.FaceCount(); ++i)
+    {
+        AppendFaceMesh(mesh, tessellator.MeshAt(i));
+    }
+
+    FinishMesh(mesh);
 
     return mesh;
 }
@@ -204,5 +240,19 @@ BpxTriangleMesh BpxMeshBuilder::FromSolid(
     double linearDeflection,
     int segmentsPerEdge)
 {
-    return FromShell(solid.OuterShell(), linearDeflection, segmentsPerEdge);
+    // 外壳 + 全部内壳：薄壁/带腔体的零件，内壁也是要显示的面。只画外壳
+    // 时屏幕上就只剩"一半"（另一侧壁和孔腔全部消失），而 STL 导出是遍历
+    // 所有壳的，于是出现"渲染少一半、STL 正常"。
+    BpxTriangleMesh mesh = FromShell(solid.OuterShell(), linearDeflection,
+                                     segmentsPerEdge);
+
+    for (std::size_t i = 0; i < solid.InnerShellCount(); ++i)
+    {
+        AppendMesh(mesh, FromShell(solid.GetInnerShell(i), linearDeflection,
+                                   segmentsPerEdge));
+    }
+
+    return mesh;
 }
+}  // namespace BpxNsVisual
+

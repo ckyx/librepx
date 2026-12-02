@@ -5,6 +5,10 @@
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 namespace
 {
@@ -905,3 +909,5 @@ bool BpxTpStorage::Owns(
     return it != m_Compounds.end()
         && it->second.Get() == &object;
 }
+}  // namespace BpxNsShape
+

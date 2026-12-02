@@ -40,7 +40,7 @@
 | `void SwapBuffers()` | 交换前后缓冲 |
 | `int FramebufferWidth() const` `FramebufferHeight() const` | 绘制区尺寸，已考虑高分屏缩放 |
 | `void MakeCurrent()` | 显式设为当前上下文，多窗口场景使用 |
-| `const bpxgl::GlFunctions& Functions() const` | 入口点函数表，加载成功后才可调用 |
+| `const BpxNsVisual::GlFunctions& Functions() const` | 入口点函数表，加载成功后才可调用 |
 | `std::string DriverInfo() const` | 厂商 / 渲染器 / 版本，用于日志与排障 |
 | `SetMouseButtonHandler` `SetCursorHandler` `SetScrollHandler` `SetKeyHandler` | 注册输入回调 |
 
@@ -88,10 +88,10 @@ while (!context.ShouldClose())
 {
     context.PollEvents();
 
-    const bpxgl::GlFunctions& gl = context.Functions();
+    const BpxNsVisual::GlFunctions& gl = context.Functions();
     gl.Viewport(0, 0, context.FramebufferWidth(), context.FramebufferHeight());
     gl.ClearColor(0.09f, 0.10f, 0.12f, 1.0f);
-    gl.Clear(bpxgl::GL_COLOR_BUFFER_BIT | bpxgl::GL_DEPTH_BUFFER_BIT);
+    gl.Clear(BpxNsVisual::GL_COLOR_BUFFER_BIT | BpxNsVisual::GL_DEPTH_BUFFER_BIT);
 
     context.SwapBuffers();
 }
@@ -100,5 +100,5 @@ while (!context.ShouldClose())
 ## 相关类型
 
 - `BpxGlContextOptions`：创建参数
-- `BpxGlFunctions` / `bpxgl::GlFunctions`：由本类加载并暴露的函数表
+- `BpxGlFunctions` / `BpxNsVisual::GlFunctions`：由本类加载并暴露的函数表
 - `BpxViewer`：本类的主要使用者，内部持有一个 `BpxGlContext`

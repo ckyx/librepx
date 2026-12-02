@@ -37,11 +37,11 @@ P_i^{(r)}(t)=(1-t)P_i^{(r-1)}(t)+t\,P_{i+1}^{(r-1)}(t)
 
 ## 与拓扑/建模的衔接
 
-`BpxEdgeMaker` 的曲线构造会 `Clone()` 曲线并按参数区间建边：
+`BpxTpStorage::CreateEdge` 的曲线构造会 `Clone()` 曲线并按参数区间建边：
 
 ```cpp
 #include "BpxBezier3d.h"
-#include "BpxEdgeMaker.h"
+#include "BpxTpStorage.h"
 
 const std::vector<BpxPoint3d> points{
     BpxPoint3d(0.0, 0.0, 0.0),
@@ -49,7 +49,7 @@ const std::vector<BpxPoint3d> points{
     BpxPoint3d(100.0, 0.0, 0.0)};
 
 BpxBezier3d curve(points);
-BpxEdgeMaker maker(curve, 0.0, 1.0);   // 或只取 [0.2, 0.8]
+BpxTpStorage::CreateEdge maker(curve, 0.0, 1.0);   // 或只取 [0.2, 0.8]
 ```
 
 `BpxIncrementalMesh` 仍按弦高/角度容差采样 `Value(t)`；阶次越高、控制点越分散，
@@ -63,4 +63,4 @@ BpxEdgeMaker maker(curve, 0.0, 1.0);   // 或只取 [0.2, 0.8]
 ## 测试覆盖
 
 端点/次数、二次/三次曲线中点权重、两点退化为直线、`Clone()` 独立、非法控制点、
-可交给 `BpxEdgeMaker` 建边。
+可交给 `BpxTpStorage::CreateEdge` 建边。

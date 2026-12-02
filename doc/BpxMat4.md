@@ -116,5 +116,5 @@ program.SetMatrix4("uMvp", mvp);
 ## 相关类型
 
 - `BpxViewer`：MVP 的实际构造者
-- `BpxVisualShape`：包围盒中心与半径用于算 `eye`
+- `BpxVShape`：包围盒中心与半径用于算 `eye`
 - `BpxPerspective` `BpxLookAt`：两个自由函数

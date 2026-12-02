@@ -17,13 +17,17 @@
  *   方向向量不要求单位化：内部按 Gram 矩阵求解，长度差异不影响参数定义
  *   （`t` 始终相对传入的 `D`）。退化输入（零方向、非有限分量）报 `Degenerate`。
  */
-#ifndef BPX_ALGORITHMS_LLINTERSECTALGO_H_INCLUDED
-#define BPX_ALGORITHMS_LLINTERSECTALGO_H_INCLUDED
+#ifndef BPX_LL_INTERSECT_ALGO_H_INCLUDED
+#define BPX_LL_INTERSECT_ALGO_H_INCLUDED
 
 #include "BpxIntersectSupportAlgo.h"
 #include "BpxLine3d.h"
 #include "BpxPoint3d.h"
 #include "BpxTolerance.h"
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 两直线求交结果
@@ -70,4 +74,5 @@ public:
         const BpxTolerance& tolerance = BpxDefaultTolerance());
 };
 
-#endif  // BPX_ALGORITHMS_LLINTERSECTALGO_H_INCLUDED
+}  // namespace BpxNsAlgorithms
+#endif  // BPX_LL_INTERSECT_ALGO_H_INCLUDED

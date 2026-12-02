@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include "BpxNs.h"
 
-namespace BpxMath
+namespace BpxNsMath
 {
+
 namespace
 {
 /// 共线/重合判定容差，按环坐标量级缩放
@@ -168,5 +170,5 @@ void ReverseLoop(std::vector<BpxPoint2d>& polygon) noexcept
 {
     std::reverse(polygon.begin(), polygon.end());
 }
+}  // namespace BpxNsMath
 
-}  // namespace BpxMath

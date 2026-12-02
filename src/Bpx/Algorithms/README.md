@@ -34,9 +34,9 @@
 公开入口：
 
 ```cpp
-BpxVector3d BpxExtrudeDisplacementAlgo(const BpxVector3d& direction, double height);
-BpxHandle<BpxShape> BpxExtrudeProfileAlgo(const BpxShape& profile,
-                                          const BpxVector3d& displacement);
+BpxVector3d BpxExtrudeAlgo::Displacement(const BpxVector3d& direction, double height);
+BpxHandle<BpxShape> BpxExtrudeAlgo::Profile(const BpxShape& profile,
+                                            const BpxVector3d& displacement);
 
 BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(const BpxLine3d& first,
                                                    const BpxLine3d& second,
@@ -52,15 +52,16 @@ BpxFFIntersectResult BpxFFIntersectAlgo::Intersect(const BpxSurface3d& first,
                                                    const BpxTolerance& tolerance,
                                                    const BpxFFIntersectOptions& options);
 
-BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(const BpxSurface3d& surface, double u, double v);
+BpxSurfaceDerivative BpxSurfaceDerivativeAlgo::Evaluate(const BpxSurface3d& surface,
+                                                        double u, double v);
 
-BpxIntersectResidual BpxIntersectResidualAlgo(const BpxSurface3d& first,
-                                              const BpxSurface3d& second,
-                                              const BpxPoint3d& point,
-                                              const BpxTolerance& tolerance);
+BpxIntersectResidual BpxIntersectResidualAlgo::Evaluate(const BpxSurface3d& first,
+                                                        const BpxSurface3d& second,
+                                                        const BpxPoint3d& point,
+                                                        const BpxTolerance& tolerance);
 
-BpxSurfacePatch BpxSurfacePatchFromDomainAlgo(const BpxHandle<BpxSurface3d>& surface);
-BpxSurfacePatchBox BpxSurfacePatchBoxAlgo(const BpxSurfacePatch& patch, int samplesPerDirection);
+BpxSurfacePatch BpxIntersectSupportAlgo::PatchFromDomain(const BpxHandle<BpxSurface3d>& surface);
+BpxSurfacePatchBox BpxIntersectSupportAlgo::PatchBox(const BpxSurfacePatch& patch, int samplesPerDirection);
 
 // P3 显式域入口（域外的解会被裁掉，域外的名义域限制会被解除）
 BpxFFIntersectResult BpxFFIntersectAlgo::Intersect(const BpxSurfacePatch& first,
@@ -77,19 +78,28 @@ BpxLFIntersectResult BpxLFIntersectAlgo::Intersect(const BpxLine3d& line,
 // 本层只保留与域无关的 UV 线段求交。
 ```
 
-## 文件命名
+## 命名约定
 
-本目录所有代码文件名统一以 `Algo` 结尾，与算法层身份对应：
+本目录"文件"与"算法入口"统一以 `Algo` 结尾，数据载体保持原名：
 
-- `BpxProfilePlaneAlgo.*`
-- `BpxShapeCheckAlgo.*`
-- `BpxExtrudeAlgo.*`
-- `BpxIntersectSupportAlgo.*` / `BpxLLIntersectAlgo.*` / `BpxLFIntersectAlgo.*` / `BpxFFIntersectAlgo.*`
-- `BpxSurfaceDerivativeAlgo.*` / `BpxIntersectResidualAlgo.*`
-- `BpxLLIntersect2dAlgo.*`
+| 类别 | 规则 | 实例 |
+| --- | --- | --- |
+| 文件名 | `Bpx*Algo.h/.cpp` | `BpxFFIntersectAlgo.*`、`BpxShapeCheckAlgo.*` |
+| 算法类 | `Bpx*Algo` | `BpxFFIntersectAlgo`、`BpxLFIntersectAlgo`、`BpxLLIntersectAlgo`、`BpxShapeCheckAlgo` |
+| 算法函数 | `Bpx*Algo::Method(...)` | `BpxExtrudeAlgo::Profile`、`BpxSurfaceDerivativeAlgo::Evaluate`、`BpxProfilePlaneAlgo::AnalyzePlanar`、`BpxIntersectSupportAlgo::PatchBox` |
+| 数据载体 | `struct`，原名不加 `Algo` | `BpxFFIntersectResult`、`BpxLFIntersectHit`、`BpxProfileLoops`、`BpxSurfacePatch`、`BpxSurfaceDerivative` |
 
-类名与符号名不强制带 `Algo` 后缀，避免破坏既有 API；仅文件名遵守该约定。
-新增算法同样以 `*Algo.h/.cpp` 命名。
+判据：能被调用来"跑一次算法"的（算法类、算法函数）加 `Algo`；只承载输入参数或输出数据的
+（Options / Result / Issue / Report / Patch / Box / Plane / Pair / Derivative / Residual）不加。
+新增算法同样以 `Bpx*Algo` 命名。
+
+### 一个文件一个同名类
+
+- 每个 `Bpx*Algo.h` 必须定义**一个与文件名相同的类**（如 `BpxExtrudeAlgo.h` → `class BpxExtrudeAlgo`），
+  它是该算法的唯一入口，入口一律是静态方法（`BpxExtrudeAlgo::Profile`、`BpxSurfaceDerivativeAlgo::Evaluate`）。
+- 同一文件里的数据载体（Options / Result / Pair / Patch / Plane / Issue / Derivative …）
+  用 `struct`（纯值语义、成员公开、无行为）；只有算法入口才写成 `class`。
+- 不再提供与文件同名的自由函数——那会和同名类撞名；入口只能走 `类名::方法`。
 
 ## 依赖规则
 

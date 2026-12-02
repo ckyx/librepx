@@ -11,6 +11,20 @@
 //==============================================================================
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxLine3d.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
@@ -81,16 +95,19 @@ TEST(ViewerWindow, OptionsDefaults_MatchDocumentedValues)
     EXPECT_EQ(options.Context.Width, 1280);
     EXPECT_EQ(options.Context.Height, 800);
     EXPECT_TRUE(options.Context.Visible);
-    EXPECT_TRUE(options.DrawVertices);
 
     // 视场与取景系数都是正数，否则投影矩阵与相机距离会退化
     EXPECT_GT(options.FieldOfView, 0.0f);
     EXPECT_GT(options.FitMargin, 1.0f);
-    EXPECT_GT(options.VertexPointSize, 0.0f);
 
-    // 实心面默认开启，线框默认叠加在面之上
-    EXPECT_TRUE(options.DrawSolidFaces);
-    EXPECT_TRUE(options.DrawWireframe);
+    // 形状外观由 BpxVProperty 决定：面/边/顶点默认全开，网格线默认关
+    const BpxVProperty property;
+    EXPECT_TRUE(property.ShowFaces());
+    EXPECT_TRUE(property.ShowLines());
+    EXPECT_TRUE(property.ShowVertices());
+    EXPECT_FALSE(property.ShowMeshLines());
+    EXPECT_GT(property.LineWidth(), 0.0f);
+    EXPECT_GT(property.VertexPointSize(), 0.0f);
 
     // 环境光占比落在 [0,1]，否则片元着色会过曝或全黑
     EXPECT_GE(options.AmbientStrength, 0.0f);
@@ -132,14 +149,19 @@ TEST(ViewerWindow, RenderWireOnce_DrawsWithoutBlocking)
     BpxTpFace& face = BuildRectangleFace(storage);
 
     // 面数据同时带外环折线与三角网格，这里只关心「能画出线」也不出错
-    BpxVisualShape shape(&face.OuterWire(), 8);
+    BpxVShape shape(&face.OuterWire(), 8);
 
     BpxViewerOptions options;
     options.Context.Visible = false;
     options.Context.Width = 320;
     options.Context.Height = 240;
     options.Context.SampleCount = 0;
-    options.DrawSolidFaces = false;
+
+    // 只画线框：关掉实心面，保留边线
+    BpxVProperty property;
+    property.SetShowFaces(false);
+    property.SetShowLines(true);
+    shape.SetProperty(property);
 
     ASSERT_NO_THROW({
         BpxViewer viewer(options);
@@ -159,19 +181,24 @@ TEST(ViewerWindow, RenderShapeOnce_DrawsSolidFaces)
     BpxTpStorage storage;
     BpxTpFace& face = BuildRectangleFace(storage);
 
-    BpxVisualShape shape(&face, 8);
+    BpxVShape shape(&face, 8);
 
     // 一个矩形面应当被切成两个三角形
-    ASSERT_TRUE(shape.Mesh.HasGeometry);
-    ASSERT_EQ(shape.Mesh.TriangleCount(), 2u);
+    ASSERT_TRUE(shape.Mesh().HasGeometry());
+    ASSERT_EQ(shape.Mesh().TriangleCount(), 2u);
 
     BpxViewerOptions options;
     options.Context.Visible = false;
     options.Context.Width = 320;
     options.Context.Height = 240;
     options.Context.SampleCount = 0;
-    options.DrawSolidFaces = true;
-    options.DrawWireframe = true;
+
+    // 实心面 + 边线 + 网格线一起画，覆盖所有绘制分支
+    BpxVProperty property;
+    property.SetShowFaces(true);
+    property.SetShowLines(true);
+    property.SetShowMeshLines(true);
+    shape.SetProperty(property);
 
     ASSERT_NO_THROW({
         BpxViewer viewer(options);

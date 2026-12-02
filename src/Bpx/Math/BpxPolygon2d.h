@@ -16,9 +16,11 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
 
-namespace BpxMath
+namespace BpxNsMath
 {
+
 /// 多边形有向面积（逆时针为正；顺时针为负）
 double SignedArea(const std::vector<BpxPoint2d>& polygon) noexcept;
 
@@ -52,6 +54,5 @@ std::vector<double> NormalizedPerimeterParams(
 /// 把环反向（顶点顺序倒转）
 void ReverseLoop(std::vector<BpxPoint2d>& polygon) noexcept;
 
-}  // namespace BpxMath
-
+}  // namespace BpxNsMath
 #endif  // BPX_MATH_POLYGON2D_H_INCLUDED
