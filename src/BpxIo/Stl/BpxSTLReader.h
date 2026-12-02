@@ -20,6 +20,10 @@
 #include "BpxSTLOptions.h"
 
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTLReader final
 {
@@ -54,4 +58,5 @@ private:
     BpxSTLLog m_Log;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STL_READER_H_INCLUDED

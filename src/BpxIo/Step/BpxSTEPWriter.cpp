@@ -26,6 +26,10 @@
 #include <sstream>
 #include <unordered_map>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -96,7 +100,7 @@ namespace
         std::vector<std::string> text;
         for (double value : values)
         {
-            text.push_back(BpxSTEPUtil::FormatReal(value));
+            text.push_back(BpxNsIo::FormatReal(value));
         }
         return List(text);
     }
@@ -210,9 +214,9 @@ BpxId BpxSTEPWriterImpl::WritePoint(const BpxPoint3d& point)
 {
     std::ostringstream body;
     body << "CARTESIAN_POINT('',("
-         << BpxSTEPUtil::FormatReal(point.X()) << ","
-         << BpxSTEPUtil::FormatReal(point.Y()) << ","
-         << BpxSTEPUtil::FormatReal(point.Z()) << "))";
+         << BpxNsIo::FormatReal(point.X()) << ","
+         << BpxNsIo::FormatReal(point.Y()) << ","
+         << BpxNsIo::FormatReal(point.Z()) << "))";
     return Add(body.str());
 }
 
@@ -223,9 +227,9 @@ BpxId BpxSTEPWriterImpl::WriteDirection(const BpxVector3d& direction)
         : BpxVector3d(0.0, 0.0, 1.0);
     std::ostringstream body;
     body << "DIRECTION('',("
-         << BpxSTEPUtil::FormatReal(unit.X()) << ","
-         << BpxSTEPUtil::FormatReal(unit.Y()) << ","
-         << BpxSTEPUtil::FormatReal(unit.Z()) << "))";
+         << BpxNsIo::FormatReal(unit.X()) << ","
+         << BpxNsIo::FormatReal(unit.Y()) << ","
+         << BpxNsIo::FormatReal(unit.Z()) << "))";
     return Add(body.str());
 }
 
@@ -234,7 +238,7 @@ BpxId BpxSTEPWriterImpl::WriteVector(const BpxVector3d& vector)
     const BpxId directionId = WriteDirection(vector);
     std::ostringstream body;
     body << "VECTOR('',#" << directionId << ","
-         << BpxSTEPUtil::FormatReal(vector.Length()) << ")";
+         << BpxNsIo::FormatReal(vector.Length()) << ")";
     return Add(body.str());
 }
 
@@ -289,7 +293,7 @@ BpxId BpxSTEPWriterImpl::WriteCurve(const BpxCurve3d& curve)
             circle->Center(), circle->NormalDirection(), circle->UDirection());
         std::ostringstream body;
         body << "CIRCLE('',#" << placementId << ","
-             << BpxSTEPUtil::FormatReal(circle->Radius()) << ")";
+             << BpxNsIo::FormatReal(circle->Radius()) << ")";
         id = Add(body.str());
     }
     else if (const BpxNurbsCurve* nurbs = dynamic_cast<const BpxNurbsCurve*>(&curve))
@@ -373,7 +377,7 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
             cylinder->Origin(), cylinder->AxisDirection(), cylinder->UDirection());
         std::ostringstream body;
         body << "CYLINDRICAL_SURFACE('',#" << placementId << ","
-             << BpxSTEPUtil::FormatReal(cylinder->Radius()) << ")";
+             << BpxNsIo::FormatReal(cylinder->Radius()) << ")";
         id = Add(body.str());
     }
     else if (const BpxConeSurface* cone = dynamic_cast<const BpxConeSurface*>(&surface))
@@ -382,8 +386,8 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
             cone->Origin(), cone->AxisDirection(), cone->UDirection());
         std::ostringstream body;
         body << "CONICAL_SURFACE('',#" << placementId << ","
-             << BpxSTEPUtil::FormatReal(cone->Radius()) << ","
-             << BpxSTEPUtil::FormatReal(cone->SemiAngle()) << ")";
+             << BpxNsIo::FormatReal(cone->Radius()) << ","
+             << BpxNsIo::FormatReal(cone->SemiAngle()) << ")";
         id = Add(body.str());
     }
     else if (const BpxSphereSurface* sphere = dynamic_cast<const BpxSphereSurface*>(&surface))
@@ -392,7 +396,7 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
             sphere->Center(), BpxVector3d(0.0, 0.0, 1.0), BpxVector3d(1.0, 0.0, 0.0));
         std::ostringstream body;
         body << "SPHERICAL_SURFACE('',#" << placementId << ","
-             << BpxSTEPUtil::FormatReal(sphere->Radius()) << ")";
+             << BpxNsIo::FormatReal(sphere->Radius()) << ")";
         id = Add(body.str());
     }
     else if (const BpxTorusSurface* torus = dynamic_cast<const BpxTorusSurface*>(&surface))
@@ -401,8 +405,8 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
             torus->Center(), torus->AxisDirection(), torus->UDirection());
         std::ostringstream body;
         body << "TOROIDAL_SURFACE('',#" << placementId << ","
-             << BpxSTEPUtil::FormatReal(torus->MajorRadius()) << ","
-             << BpxSTEPUtil::FormatReal(torus->MinorRadius()) << ")";
+             << BpxNsIo::FormatReal(torus->MajorRadius()) << ","
+             << BpxNsIo::FormatReal(torus->MinorRadius()) << ")";
         id = Add(body.str());
     }
     else if (const BpxNurbsSurface* nurbs = dynamic_cast<const BpxNurbsSurface*>(&surface))
@@ -493,8 +497,8 @@ BpxId BpxSTEPWriterImpl::WriteParameterPoint(const BpxPoint2d& point)
 {
     std::ostringstream body;
     body << "CARTESIAN_POINT('',("
-         << BpxSTEPUtil::FormatReal(point.U()) << ","
-         << BpxSTEPUtil::FormatReal(point.V()) << "))";
+         << BpxNsIo::FormatReal(point.U()) << ","
+         << BpxNsIo::FormatReal(point.V()) << "))";
     return Add(body.str());
 }
 
@@ -502,8 +506,8 @@ BpxId BpxSTEPWriterImpl::WriteParameterDirection(const BpxPoint2d& direction)
 {
     std::ostringstream body;
     body << "DIRECTION('',("
-         << BpxSTEPUtil::FormatReal(direction.U()) << ","
-         << BpxSTEPUtil::FormatReal(direction.V()) << "))";
+         << BpxNsIo::FormatReal(direction.U()) << ","
+         << BpxNsIo::FormatReal(direction.V()) << "))";
     return Add(body.str());
 }
 
@@ -580,7 +584,7 @@ BpxId BpxSTEPWriterImpl::WriteParameterCurve(const BpxCurve2d& curve,
             BpxPoint2d(du / magnitude, dv / magnitude));
         const BpxId vectorId = Add(
             "VECTOR('',#" + std::to_string(directionId) + "," +
-            BpxSTEPUtil::FormatReal(magnitude) + ")");
+            BpxNsIo::FormatReal(magnitude) + ")");
         return Add("LINE('',#" + std::to_string(originId) + ",#" +
                    std::to_string(vectorId) + ")");
     }
@@ -597,7 +601,7 @@ BpxId BpxSTEPWriterImpl::WriteParameterCurve(const BpxCurve2d& curve,
                 "AXIS2_PLACEMENT_2D('',#" + std::to_string(centerId) +
                 ",#" + std::to_string(referenceDirectionId) + ")");
             return Add("CIRCLE('',#" + std::to_string(placementId) + "," +
-                       BpxSTEPUtil::FormatReal(circle->Radius()) + ")");
+                       BpxNsIo::FormatReal(circle->Radius()) + ")");
         }
 
         const std::size_t sampleCount = 16;
@@ -746,7 +750,7 @@ BpxId BpxSTEPWriterImpl::WriteEdge(const BpxTpEdge& edge)
 
     std::ostringstream body;
     body << "EDGE_CURVE('',#" << startId << ",#" << endId << ",#" << geometryId
-         << "," << BpxSTEPUtil::FormatBool(edge.Orientation() == BpxOrientation::Forward)
+         << "," << BpxNsIo::FormatBool(edge.Orientation() == BpxOrientation::Forward)
          << ")";
     const BpxId id = Add(body.str());
     m_EdgeIds[&edge] = id;
@@ -767,7 +771,7 @@ BpxId BpxSTEPWriterImpl::WriteWire(const BpxTpWire& wire)
         const BpxId edgeId = WriteEdge(coEdge.GetEdge());
         std::ostringstream body;
         body << "ORIENTED_EDGE('',*,*,#" << edgeId << ","
-             << BpxSTEPUtil::FormatBool(coEdge.Orientation() == BpxOrientation::Forward)
+             << BpxNsIo::FormatBool(coEdge.Orientation() == BpxOrientation::Forward)
              << ")";
         orientedEdges.push_back(Add(body.str()));
     }
@@ -792,7 +796,7 @@ BpxId BpxSTEPWriterImpl::WriteFace(const BpxTpFace& face)
     {
         std::ostringstream body;
         body << "FACE_OUTER_BOUND('',#" << outerLoopId << ","
-             << BpxSTEPUtil::FormatBool(face.OuterWire().Orientation() == BpxOrientation::Forward)
+             << BpxNsIo::FormatBool(face.OuterWire().Orientation() == BpxOrientation::Forward)
              << ")";
         bounds.push_back(Add(body.str()));
     }
@@ -802,14 +806,14 @@ BpxId BpxSTEPWriterImpl::WriteFace(const BpxTpFace& face)
         const BpxId innerLoopId = WriteWire(inner);
         std::ostringstream body;
         body << "FACE_BOUND('',#" << innerLoopId << ","
-             << BpxSTEPUtil::FormatBool(inner.Orientation() == BpxOrientation::Forward)
+             << BpxNsIo::FormatBool(inner.Orientation() == BpxOrientation::Forward)
              << ")";
         bounds.push_back(Add(body.str()));
     }
 
     std::ostringstream body;
     body << "ADVANCED_FACE(''," << ReferenceList(bounds) << ",#" << surfaceId << ","
-         << BpxSTEPUtil::FormatBool(face.Orientation() == BpxOrientation::Forward)
+         << BpxNsIo::FormatBool(face.Orientation() == BpxOrientation::Forward)
          << ")";
     const BpxId id = Add(body.str());
     m_FaceIds[&face] = id;
@@ -1078,8 +1082,8 @@ bool BpxSTEPWriterImpl::Build(const BpxShape& shape, std::string& output)
                 : "automotive design";
         applicationContextId = Add("APPLICATION_CONTEXT('" + applicationName + "')");
         productContextId = Add("PRODUCT_CONTEXT('',#" + std::to_string(applicationContextId) + ",'mechanical')");
-        productId = Add("PRODUCT('" + BpxSTEPUtil::EscapeString(m_Options.ProductName) +
-                        "','" + BpxSTEPUtil::EscapeString(m_Options.ProductName) +
+        productId = Add("PRODUCT('" + BpxNsIo::EscapeString(m_Options.ProductName) +
+                        "','" + BpxNsIo::EscapeString(m_Options.ProductName) +
                         "','',(#" + std::to_string(productContextId) + "))");
         formationId = Add("PRODUCT_DEFINITION_FORMATION('','',#" + std::to_string(productId) + ")");
         definitionContextId = Add("PRODUCT_DEFINITION_CONTEXT('part definition',#" +
@@ -1093,7 +1097,7 @@ bool BpxSTEPWriterImpl::Build(const BpxShape& shape, std::string& output)
         angleUnitId = Add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
         solidAngleUnitId = Add("(NAMED_UNIT(*)SOLID_ANGLE_UNIT()SI_UNIT($,.STERADIAN.))");
         uncertaintyId = Add("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(" +
-                            BpxSTEPUtil::FormatReal(m_Options.LinearTolerance) + "),#" +
+                            BpxNsIo::FormatReal(m_Options.LinearTolerance) + "),#" +
                             std::to_string(lengthUnitId) + ",'distance_accuracy_value','')");
         contextId = Add(
             "(GEOMETRIC_REPRESENTATION_CONTEXT(3)"
@@ -1119,7 +1123,7 @@ bool BpxSTEPWriterImpl::Build(const BpxShape& shape, std::string& output)
              ",#" + std::to_string(shapeRepresentationId) + ")");
         Emit(shapeRepresentationId,
              "ADVANCED_BREP_SHAPE_REPRESENTATION('" +
-             BpxSTEPUtil::EscapeString(m_Options.ProductName) + "'," +
+             BpxNsIo::EscapeString(m_Options.ProductName) + "'," +
              ReferenceList(items) + ",#" + std::to_string(contextId) + ")");
     }
 
@@ -1127,9 +1131,9 @@ bool BpxSTEPWriterImpl::Build(const BpxShape& shape, std::string& output)
     file << "ISO-10303-21;\n";
     file << "HEADER;\n";
     file << "FILE_DESCRIPTION(('librepx STEP export'),'2;1');\n";
-    file << "FILE_NAME('" << BpxSTEPUtil::EscapeString(m_Options.ProductName) << ".step','"
-         << BpxSTEPUtil::TimestampNow() << "',('" << BpxSTEPUtil::EscapeString(m_Options.Author)
-         << "'),('" << BpxSTEPUtil::EscapeString(m_Options.Organization)
+    file << "FILE_NAME('" << BpxNsIo::EscapeString(m_Options.ProductName) << ".step','"
+         << BpxNsIo::TimestampNow() << "',('" << BpxNsIo::EscapeString(m_Options.Author)
+         << "'),('" << BpxNsIo::EscapeString(m_Options.Organization)
          << "'),'librepx','librepx','');\n";
     file << "FILE_SCHEMA(('" << BpxSTEPSchema::FileSchemaHeader(m_Options.Schema) << "'));\n";
     file << "ENDSEC;\n";
@@ -1189,4 +1193,5 @@ const BpxSTEPWriterOptions& BpxSTEPWriter::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
 

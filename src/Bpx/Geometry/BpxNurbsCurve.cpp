@@ -6,6 +6,10 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxNurbsCurve::BpxNurbsCurve(const std::vector<BpxPoint3d>& controlPoints,
                              const std::vector<double>& weights,
@@ -34,21 +38,21 @@ BpxNurbsCurve::BpxNurbsCurve(const std::vector<BpxPoint3d>& controlPoints,
     }
     for (const BpxPoint3d& point : m_ControlPoints)
     {
-        if (!BpxMath::IsFinite(point))
+        if (!BpxNsMath::IsFinite(point))
         {
             throw std::invalid_argument("BpxNurbsCurve: control point is not finite");
         }
     }
     for (double weight : m_Weights)
     {
-        if (!BpxMath::IsFinite(weight) || weight <= 0.0)
+        if (!BpxNsMath::IsFinite(weight) || weight <= 0.0)
         {
             throw std::invalid_argument("BpxNurbsCurve: weights must be finite and positive");
         }
     }
     for (std::size_t index = 1; index < m_Knots.size(); ++index)
     {
-        if (!BpxMath::IsFinite(m_Knots[index]) ||
+        if (!BpxNsMath::IsFinite(m_Knots[index]) ||
             m_Knots[index] < m_Knots[index - 1])
         {
             throw std::invalid_argument("BpxNurbsCurve: knot vector must be finite and non-decreasing");
@@ -246,3 +250,5 @@ bool BpxNurbsCurve::Project(const BpxPoint3d& point, double& parameter) const
     parameter = 0.5 * (low + high);
     return true;
 }
+}  // namespace BpxNsGeometry
+

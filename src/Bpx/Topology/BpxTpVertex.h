@@ -26,6 +26,10 @@
 #include "BpxPoint3d.h"
 #include "BpxTolerance.h"
 #include "BpxTpShape.h"
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 顶点标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using BpxVertexId = BpxId;
@@ -98,4 +102,5 @@ private:
     BpxPoint3d m_Point; ///< 顶点位置（mm）
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_VERTEX_H_INCLUDED

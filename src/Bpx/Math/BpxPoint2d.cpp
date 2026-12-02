@@ -5,6 +5,10 @@
 #include "BpxPoint2d.h"
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsMath
+{
 
 BpxPoint2d::BpxPoint2d(double u, double v) : m_U(u), m_V(v)
 {
@@ -26,3 +30,5 @@ double BpxPoint2d::Distance2(const BpxPoint2d& other) const
     const double dv = m_V - other.m_V;
     return std::sqrt(du * du + dv * dv);
 }
+}  // namespace BpxNsMath
+

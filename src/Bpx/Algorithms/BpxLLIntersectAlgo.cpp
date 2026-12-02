@@ -9,6 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(
     const BpxLine3d& first,
@@ -25,23 +29,23 @@ BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(
     const double length1 = direction1.Length();
     const double length2 = direction2.Length();
 
-    if (!BpxMath::IsFinite(origin1) || !BpxMath::IsFinite(origin2) ||
-        !(length1 > BpxMath::kMinimumLength) ||
-        !(length2 > BpxMath::kMinimumLength))
+    if (!BpxNsMath::IsFinite(origin1) || !BpxNsMath::IsFinite(origin2) ||
+        !(length1 > BpxNsMath::kMinimumLength) ||
+        !(length2 > BpxNsMath::kMinimumLength))
     {
         result.Status = BpxIntersectStatus::Degenerate;
         return result;
     }
 
     // Gram 矩阵系数；a、c 是方向平方长度，b 是方向点积
-    const double a = BpxMath::Dot(direction1, direction1);
-    const double b = BpxMath::Dot(direction1, direction2);
-    const double c = BpxMath::Dot(direction2, direction2);
+    const double a = BpxNsMath::Dot(direction1, direction1);
+    const double b = BpxNsMath::Dot(direction1, direction2);
+    const double c = BpxNsMath::Dot(direction2, direction2);
 
     // w = O2 - O1；d、e 是 w 在两个方向上的投影
-    const BpxVector3d gap = BpxMath::VectorBetween(origin1, origin2);
-    const double d = BpxMath::Dot(direction1, gap);
-    const double e = BpxMath::Dot(direction2, gap);
+    const BpxVector3d gap = BpxNsMath::VectorBetween(origin1, origin2);
+    const double d = BpxNsMath::Dot(direction1, gap);
+    const double e = BpxNsMath::Dot(direction2, gap);
 
     const double determinant = a * c - b * b;
 
@@ -58,11 +62,11 @@ BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(
         result.Point1 = origin1 + direction1 * result.Parameter1;
 
         const BpxVector3d fromOrigin2 =
-            BpxMath::VectorBetween(origin2, result.Point1);
-        result.Parameter2 = BpxMath::Dot(direction2, fromOrigin2) / c;
+            BpxNsMath::VectorBetween(origin2, result.Point1);
+        result.Parameter2 = BpxNsMath::Dot(direction2, fromOrigin2) / c;
         result.Point2 = origin2 + direction2 * result.Parameter2;
 
-        const BpxVector3d offset = BpxMath::VectorBetween(result.Point1, result.Point2);
+        const BpxVector3d offset = BpxNsMath::VectorBetween(result.Point1, result.Point2);
         result.Distance = offset.Length();
         result.Point = result.Point1;
 
@@ -79,7 +83,7 @@ BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(
     result.Point1 = origin1 + direction1 * result.Parameter1;
     result.Point2 = origin2 + direction2 * result.Parameter2;
 
-    const BpxVector3d offset = BpxMath::VectorBetween(result.Point1, result.Point2);
+    const BpxVector3d offset = BpxNsMath::VectorBetween(result.Point1, result.Point2);
     result.Distance = offset.Length();
 
     const double midX = 0.5 * (result.Point1.X() + result.Point2.X());
@@ -94,3 +98,5 @@ BpxLLIntersectResult BpxLLIntersectAlgo::Intersect(
 
     return result;
 }
+}  // namespace BpxNsAlgorithms
+

@@ -3,6 +3,10 @@
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxBezier3d::BpxBezier3d(const std::vector<BpxPoint3d>& controlPoints)
     : m_ControlPoints(controlPoints)
@@ -78,3 +82,5 @@ const std::vector<BpxPoint3d>& BpxBezier3d::ControlPoints() const noexcept
 {
     return m_ControlPoints;
 }
+}  // namespace BpxNsGeometry
+

@@ -15,6 +15,20 @@
  * 不在平面内补质量网格点。
  */
 #include "BpxIncrementalMesh.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxShape.h"
 #include "BpxShapeCheckAlgo.h"
 #include "BpxSTEPReader.h"
@@ -76,7 +90,7 @@ TEST(BpxSTEPGridPlate, GP01_ReadsTwoSolidsWithoutTopologyIssues)
 
         EXPECT_EQ(solid->OuterShell().FaceCount(), kFacesPerSolid);
 
-        const BpxShapeCheckReport report = BpxShapeCheck::Check(*solid);
+        const BpxShapeCheckReport report = BpxShapeCheckAlgo::Check(*solid);
         EXPECT_EQ(report.IssueCount(), std::size_t(0)) << report.ToString();
     }
 }

@@ -78,7 +78,7 @@ bool Load(void* (*getProcAddress)(const char*), std::string& error);
 #include "BpxGlFunctions.h"
 #include <GLFW/glfw3.h>
 
-bpxgl::GlFunctions gl;
+BpxNsVisual::GlFunctions gl;
 std::string error;
 
 if (!gl.Load(reinterpret_cast<void* (*)(const char*)>(glfwGetProcAddress), error))
@@ -87,7 +87,7 @@ if (!gl.Load(reinterpret_cast<void* (*)(const char*)>(glfwGetProcAddress), error
 }
 
 gl.ClearColor(0.09f, 0.10f, 0.12f, 1.0f);
-gl.Clear(bpxgl::GL_COLOR_BUFFER_BIT | bpxgl::GL_DEPTH_BUFFER_BIT);
+gl.Clear(BpxNsVisual::GL_COLOR_BUFFER_BIT | BpxNsVisual::GL_DEPTH_BUFFER_BIT);
 ```
 
 实际使用中不手写这段代码：`BpxGlContext` 构造时已经完成加载，通过

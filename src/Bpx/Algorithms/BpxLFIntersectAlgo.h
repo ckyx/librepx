@@ -23,8 +23,8 @@
  *       这是刻意的保守策略：宁可报 `NoIntersection`，也不返回域外的不确定解。
  *       相切（重根）在解析分支可靠，在数值分支只在采样命中时给出。
  */
-#ifndef BPX_ALGORITHMS_LFINTERSECTALGO_H_INCLUDED
-#define BPX_ALGORITHMS_LFINTERSECTALGO_H_INCLUDED
+#ifndef BPX_LF_INTERSECT_ALGO_H_INCLUDED
+#define BPX_LF_INTERSECT_ALGO_H_INCLUDED
 
 #include "BpxIntersectSupportAlgo.h"
 #include "BpxLine3d.h"
@@ -34,6 +34,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 单条线-面交点
@@ -112,4 +116,5 @@ public:
         std::size_t maxHits = 32);
 };
 
-#endif  // BPX_ALGORITHMS_LFINTERSECTALGO_H_INCLUDED
+}  // namespace BpxNsAlgorithms
+#endif  // BPX_LF_INTERSECT_ALGO_H_INCLUDED

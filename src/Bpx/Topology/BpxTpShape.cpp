@@ -3,6 +3,10 @@
  * @brief BpxTpShape 的实现（身份/方向/等价判定）
  */
 #include "BpxTpShape.h"
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpShape::BpxTpShape(BpxShapeType type,
                    BpxId id,
@@ -55,3 +59,5 @@ bool BpxTpShape::IsEqual(const BpxTpShape& other) const noexcept
 {
     return IsSame(other) && m_Orientation == other.m_Orientation;
 }
+}  // namespace BpxNsTopology
+

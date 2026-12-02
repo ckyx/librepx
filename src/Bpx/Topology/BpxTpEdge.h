@@ -43,6 +43,10 @@
 #include "BpxTpShape.h"
 #include "BpxHandle.h"
 #include "BpxTpVertex.h"
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 边的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using BpxEdgeId = BpxId;
@@ -149,4 +153,5 @@ private:
     double m_LastPm;             ///< 曲线参数区间上界
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_EDGE_H_INCLUDED

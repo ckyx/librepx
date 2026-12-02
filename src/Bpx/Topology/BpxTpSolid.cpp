@@ -3,6 +3,10 @@
 
 #include <stdexcept>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpSolid::BpxTpSolid(
     BpxId id,
@@ -96,4 +100,5 @@ const BpxTpShell& BpxTpSolid::GetInnerShell(std::size_t index) const
 {
     return *m_InnerShells.at(index);
 }
+}  // namespace BpxNsTopology
 

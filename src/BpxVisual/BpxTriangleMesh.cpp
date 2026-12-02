@@ -5,6 +5,10 @@
 #include "BpxTriangleMesh.h"
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 std::size_t BpxTriangleMesh::VertexCount() const noexcept
 {
@@ -35,3 +39,5 @@ float BpxTriangleMesh::Radius() const noexcept
 
     return 0.5f * std::sqrt(BpxDot(diagonal, diagonal));
 }
+}  // namespace BpxNsVisual
+

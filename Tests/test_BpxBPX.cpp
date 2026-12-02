@@ -1,5 +1,21 @@
 #include <gtest/gtest.h>
 
+#include "TestShapes.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxBPXReader.h"
 #include "BpxBPXWriter.h"
 
@@ -7,10 +23,7 @@
 #include "BpxBezierSurface.h"
 #include "BpxCircle2d.h"
 #include "BpxCircle3d.h"
-#include "BpxCompoundMaker.h"
 #include "BpxCylinderSurface.h"
-#include "BpxEdgeMaker.h"
-#include "BpxFaceMaker.h"
 #include "BpxHandle.h"
 #include "BpxLine2d.h"
 #include "BpxLine3d.h"
@@ -20,8 +33,6 @@
 #include "BpxPlaneSurface.h"
 #include "BpxPoint2d.h"
 #include "BpxRevolutionSurface.h"
-#include "BpxShellMaker.h"
-#include "BpxSolidMaker.h"
 #include "BpxSphereSurface.h"
 #include "BpxTorusSurface.h"
 #include "BpxTpCoEdge.h"
@@ -34,8 +45,6 @@
 #include "BpxTpStorage.h"
 #include "BpxTpVertex.h"
 #include "BpxTpWire.h"
-#include "BpxVertexMaker.h"
-#include "BpxWireMaker.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -68,8 +77,8 @@ std::vector<std::vector<BpxPoint3d>> CubeFaceLoops()
 
 BpxShape MakeCubeSolid()
 {
-    BpxSolidMaker maker(CubeFaceLoops());
-    return maker.Shape();
+    BpxShape maker = MakeSolid(CubeFaceLoops());
+    return maker;
 }
 
 BpxShape RoundTrip(const BpxShape& shape)
@@ -153,12 +162,12 @@ TEST(BpxBPX, ModelToleranceRoundTrip)
 
 TEST(BpxBPX, ReversedFaceOrientationSurvives)
 {
-    BpxShape face = BpxFaceMaker({
+    BpxShape face = MakePlanarFace({
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 10.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0),
-    }).Shape();
+    });
 
     static_cast<BpxTpFace*>(face.Get())->Reverse();
     ASSERT_EQ(face.Orientation(), BpxOrientation::Reversed);
@@ -170,21 +179,21 @@ TEST(BpxBPX, ReversedFaceOrientationSurvives)
 
 TEST(BpxBPX, FaceRootPullsCrossGraphWireIntoFile)
 {
-    BpxWireMaker wireMaker({
+    BpxShape wireMaker = MakeWire({
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 10.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0),
     }, true);
 
-    BpxFaceMaker faceMaker(
-        BpxMakeHandle<BpxPlaneSurface>(
+    BpxShape faceMaker = MakeFace
+        (BpxMakeHandle<BpxPlaneSurface>(
             BpxPoint3d(0.0, 0.0, 0.0),
             BpxVector3d(10.0, 0.0, 0.0),
             BpxVector3d(0.0, 10.0, 0.0)),
-        wireMaker.Shape());
+        wireMaker);
 
-    const BpxShape loaded = RoundTrip(faceMaker.Shape());
+    const BpxShape loaded = RoundTrip(faceMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Face);
 
@@ -201,7 +210,7 @@ TEST(BpxBPX, FaceRootPullsCrossGraphWireIntoFile)
 
 TEST(BpxBPX, SharedWireIsNotDuplicatedAcrossFaces)
 {
-    BpxWireMaker wireMaker({
+    BpxShape wireMaker = MakeWire({
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 10.0, 0.0),
@@ -214,15 +223,15 @@ TEST(BpxBPX, SharedWireIsNotDuplicatedAcrossFaces)
             BpxVector3d(10.0, 0.0, 0.0),
             BpxVector3d(0.0, 10.0, 0.0));
 
-    BpxFaceMaker first(surface, wireMaker.Shape());
-    BpxFaceMaker second(surface, wireMaker.Shape());
+    BpxShape first = MakeFace(surface, wireMaker);
+    BpxShape second = MakeFace(surface, wireMaker);
 
-    BpxCompoundMaker compoundMaker({
-        first.Shape(),
-        second.Shape(),
+    BpxShape compoundMaker = MakeCompound({
+        first,
+        second,
     });
 
-    const BpxShape loaded = RoundTrip(compoundMaker.Shape());
+    const BpxShape loaded = RoundTrip(compoundMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Compound);
 
@@ -254,15 +263,15 @@ TEST(BpxBPX, NurbsCurveRoundTrip)
             std::vector<double>{0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0},
             3);
 
-    BpxVertexMaker start(BpxPoint3d(0.0, 0.0, 0.0));
-    BpxVertexMaker end(BpxPoint3d(15.0, 0.0, 0.0));
+    BpxShape start = MakeVertex(BpxPoint3d(0.0, 0.0, 0.0));
+    BpxShape end = MakeVertex(BpxPoint3d(15.0, 0.0, 0.0));
 
-    BpxEdgeMaker edgeMaker(
-        start.Shape(), end.Shape(), *curve, 0.0, 1.0);
+    BpxShape edgeMaker = MakeEdge(
+        start, end, *curve, 0.0, 1.0);
 
-    BpxWireMaker wireMaker({edgeMaker.Shape()}, false);
+    BpxShape wireMaker = MakeWire({edgeMaker}, false);
 
-    const BpxShape loaded = RoundTrip(wireMaker.Shape());
+    const BpxShape loaded = RoundTrip(wireMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Wire);
 
@@ -296,15 +305,15 @@ TEST(BpxBPX, NurbsSurfaceRoundTrip)
             1,
             1);
 
-    BpxWireMaker wireMaker({
+    BpxShape wireMaker = MakeWire({
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 10.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0),
     }, true);
 
-    BpxFaceMaker faceMaker(surface, wireMaker.Shape());
-    const BpxShape loaded = RoundTrip(faceMaker.Shape());
+    BpxShape faceMaker = MakeFace(surface, wireMaker);
+    const BpxShape loaded = RoundTrip(faceMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Face);
 
@@ -329,15 +338,15 @@ TEST(BpxBPX, RevolutionSurfaceRoundTrip)
             BpxPoint3d(0.0, 0.0, 0.0),
             BpxVector3d(0.0, 0.0, 1.0));
 
-    BpxWireMaker wireMaker({
+    BpxShape wireMaker = MakeWire({
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0),
         BpxPoint3d(-10.0, 0.0, 0.0),
         BpxPoint3d(0.0, -10.0, 0.0),
     }, true);
 
-    BpxFaceMaker faceMaker(surface, wireMaker.Shape());
-    const BpxShape loaded = RoundTrip(faceMaker.Shape());
+    BpxShape faceMaker = MakeFace(surface, wireMaker);
+    const BpxShape loaded = RoundTrip(faceMaker);
     ASSERT_TRUE(loaded);
 
     const BpxTpFace& face =
@@ -356,21 +365,21 @@ TEST(BpxBPX, CircleAndBezierCurvesRoundTrip)
         BpxVector3d(0.0, 0.0, 1.0),
         BpxVector3d(1.0, 0.0, 0.0),
         10.0);
-    BpxEdgeMaker circleEdge(circle, 0.0, 6.283185307179586);
+    BpxShape circleEdge = MakeCurveEdge(circle, 0.0, 6.283185307179586);
 
     BpxBezier3d bezier(std::vector<BpxPoint3d>{
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(5.0, 10.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
     });
-    BpxEdgeMaker bezierEdge(bezier, 0.0, 1.0);
+    BpxShape bezierEdge = MakeCurveEdge(bezier, 0.0, 1.0);
 
-    BpxCompoundMaker compoundMaker({
-        circleEdge.Shape(),
-        bezierEdge.Shape(),
+    BpxShape compoundMaker = MakeCompound({
+        circleEdge,
+        bezierEdge,
     });
 
-    const BpxShape loaded = RoundTrip(compoundMaker.Shape());
+    const BpxShape loaded = RoundTrip(compoundMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Compound);
 
@@ -396,46 +405,46 @@ TEST(BpxBPX, CircleAndBezierCurvesRoundTrip)
 
 TEST(BpxBPX, AnalyticAndBezierSurfacesRoundTrip)
 {
-    BpxWireMaker wireMaker({
+    BpxShape wireMaker = MakeWire({
         BpxPoint3d(0.0, 0.0, 0.0),
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 10.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0),
     }, true);
 
-    BpxFaceMaker cylinderFace(
-        BpxMakeHandle<BpxCylinderSurface>(
+    BpxShape cylinderFace = MakeFace
+        (BpxMakeHandle<BpxCylinderSurface>(
             BpxPoint3d(0.0, 0.0, 0.0),
             BpxVector3d(0.0, 0.0, 1.0),
             5.0),
-        wireMaker.Shape());
-    BpxFaceMaker sphereFace(
-        BpxMakeHandle<BpxSphereSurface>(
+        wireMaker);
+    BpxShape sphereFace = MakeFace
+        (BpxMakeHandle<BpxSphereSurface>(
             BpxPoint3d(0.0, 0.0, 0.0), 5.0),
-        wireMaker.Shape());
-    BpxFaceMaker torusFace(
-        BpxMakeHandle<BpxTorusSurface>(
+        wireMaker);
+    BpxShape torusFace = MakeFace
+        (BpxMakeHandle<BpxTorusSurface>(
             BpxPoint3d(0.0, 0.0, 0.0),
             BpxVector3d(0.0, 0.0, 1.0),
             10.0,
             2.0),
-        wireMaker.Shape());
-    BpxFaceMaker bezierFace(
-        BpxMakeHandle<BpxBezierSurface>(
+        wireMaker);
+    BpxShape bezierFace = MakeFace
+        (BpxMakeHandle<BpxBezierSurface>(
             std::vector<std::vector<BpxPoint3d>>{
                 {BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(10.0, 0.0, 0.0)},
                 {BpxPoint3d(0.0, 10.0, 0.0), BpxPoint3d(10.0, 10.0, 4.0)},
             }),
-        wireMaker.Shape());
+        wireMaker);
 
-    BpxCompoundMaker compoundMaker({
-        cylinderFace.Shape(),
-        sphereFace.Shape(),
-        torusFace.Shape(),
-        bezierFace.Shape(),
+    BpxShape compoundMaker = MakeCompound({
+        cylinderFace,
+        sphereFace,
+        torusFace,
+        bezierFace,
     });
 
-    const BpxShape loaded = RoundTrip(compoundMaker.Shape());
+    const BpxShape loaded = RoundTrip(compoundMaker);
     ASSERT_TRUE(loaded);
     ASSERT_EQ(loaded.ShapeType(), BpxShapeType::Compound);
 

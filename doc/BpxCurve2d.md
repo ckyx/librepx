@@ -3,7 +3,7 @@
 - 头文件 `src/Bpx/Geometry/BpxCurve2d.h`、`BpxLine2d.h`、`BpxCircle2d.h`
 - 二维点 `src/Bpx/Math/BpxPoint2d.h`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxCurve2d.cpp`、`Tests/test_BpxCoEdge.cpp`、`Tests/test_BpxExtruder.cpp`
+- 测试 `Tests/test_BpxCurve2d.cpp`、`Tests/test_BpxCoEdge.cpp`、`Tests/test_BpxMakeExtrusion.cpp`
 
 ## 用途
 

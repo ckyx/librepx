@@ -3,13 +3,17 @@
 #include "BpxMath.h"
 
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxTranslatedCurve3d::BpxTranslatedCurve3d(
     const BpxCurve3d& basis,
     const BpxVector3d& offset)
     : m_Offset(offset)
 {
-    if (!BpxMath::IsFinite(offset))
+    if (!BpxNsMath::IsFinite(offset))
     {
         throw std::invalid_argument(
             "BpxTranslatedCurve3d: offset must be finite");
@@ -43,3 +47,5 @@ const BpxVector3d& BpxTranslatedCurve3d::Offset() const noexcept
 {
     return m_Offset;
 }
+}  // namespace BpxNsGeometry
+

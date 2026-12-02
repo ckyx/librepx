@@ -3,6 +3,10 @@
 
 #include "BpxCurve3d.h"
 #include "BpxVector3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 /**
  * @brief 平移曲线：C'(t) = C(t) + offset
@@ -42,4 +46,5 @@ private:
     BpxVector3d m_Offset;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_TRANSLATEDCURVE3D_H_INCLUDED

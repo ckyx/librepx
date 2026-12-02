@@ -42,6 +42,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxNurbsSurface final : public BpxSurface3d
 {
@@ -134,4 +138,5 @@ private:
     std::size_t m_VDegree = 0;                          ///< V 方向次数
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_NURBSSURFACE_H_INCLUDED

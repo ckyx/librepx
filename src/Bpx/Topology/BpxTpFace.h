@@ -9,6 +9,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 面的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using FaceId = BpxId;
@@ -113,4 +117,5 @@ private:
     std::vector<BpxHandle<BpxTpWire>> m_InnerWires;
 };
 
+}  // namespace BpxNsTopology
 #endif //__BpxFace_H__

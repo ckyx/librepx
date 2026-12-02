@@ -8,19 +8,20 @@
 #ifndef BPX_FACET_REFINER_H_INCLUDED
 #define BPX_FACET_REFINER_H_INCLUDED
 
-#include "BpxMeshFaceMesher.h"
-#include "BpxMeshFaceMesherInternal.h"
-#include "BpxMeshMath.h"
-#include "BpxMeshTopologyOps.h"
+#include "BpxFaceMesher.h"
+#include "BpxMesh.h"
+#include "BpxMeshDomain.h"
+#include "BpxTopologyOps.h"
 
 #include <cstddef>
 #include <cstdint>
+#include "BpxNs.h"
 
-class BpxSurface3d;
-class BpxTpFace;
-
-namespace bpx::mesh
+namespace BpxNsGeometry { class BpxSurface3d; }
+namespace BpxNsTopology { class BpxTpFace; }
+namespace BpxNsMesh
 {
+
 class BpxFacetRefiner
 {
 public:
@@ -31,21 +32,18 @@ public:
                          std::uint32_t c) const;
 
     bool RefineTrimmedFacets(const BpxSurface3d& surface,
-                             const std::vector<detail::RingData>& rings,
+                             const std::vector<BpxNsMeshDetail::RingData>& rings,
                              const BpxTpFace& face,
-                             detail::FaceData& data,
+                             BpxNsMeshDetail::FaceData& data,
                              std::size_t triangleBegin,
-                             const BpxFaceMeshOptions& options,
+                             const BpxMeshOptions& options,
                              BpxMeshStatus& status) const;
 
 private:
-    BpxMeshTopologyOps m_TopologyOps;
+    BpxTopologyOps m_TopologyOps;
     BpxMeshMath m_Math;
     BpxMeshTopoKeys m_Keys;
-
-    const std::vector<detail::Point2d>& StructureUvOf(
-        const detail::RingData& ring) const;
 };
-}  // namespace bpx::mesh
 
+}  // namespace BpxNsMesh
 #endif  // BPX_FACET_REFINER_H_INCLUDED

@@ -7,6 +7,10 @@
 #include "BpxTpShape.h"
 
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 class BpxShape final : public BpxRefCounted
 {
@@ -72,4 +76,5 @@ private:
     BpxTpShape* m_Root = nullptr;
 };
 
+}  // namespace BpxNsShape
 #endif

@@ -14,6 +14,10 @@
 #define BPX_GLVIEWER_MAT4_H_INCLUDED
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 /// 单精度三维向量，仅用于相机与矩阵计算
 struct BpxVec3f
@@ -165,4 +169,5 @@ inline BpxMat4 BpxLookAt(const BpxVec3f& eye, const BpxVec3f& target, const BpxV
     return result;
 }
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_MAT4_H_INCLUDED

@@ -18,11 +18,25 @@
  * @note 退出码：0 成功；1 读取或网格化失败；2 命令行用法错误。
  */
 #include "BpxBPXReader.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxSTEPReader.h"
 #include "BpxResult.h"
 #include "BpxShape.h"
 #include "BpxViewer.h"
-#include "BpxVisualShape.h"
+#include "BpxVShape.h"
 
 #include "BpxSTLWriter.h"
 
@@ -289,9 +303,9 @@ int main(int argc, char** argv)
         if (!LoadShape(path, shape))
             return 1;
 
-        BpxVisualShape visual(shape, options.segments, options.deflection);
+        BpxVShape visual(shape, options.segments, options.deflection);
 
-        if (!visual.Mesh.HasGeometry || visual.Mesh.TriangleCount() == 0)
+        if (!visual.Mesh().HasGeometry() || visual.Mesh().TriangleCount() == 0)
         {
             std::fprintf(stderr, "空几何: 没有任何三角形\n  path: %s\n", path.c_str());
             return 1;
@@ -300,13 +314,13 @@ int main(int argc, char** argv)
         if (headless)
         {
             std::printf("file: %s\n", path.c_str());
-            std::printf("headless: %zu triangles\n", visual.Mesh.TriangleCount());
+            std::printf("headless: %zu triangles\n", visual.Mesh().TriangleCount());
             return 0;
         }
 
         std::printf("file: %s\n", path.c_str());
         std::printf("triangles: %zu  (segments=%d, deflection=%.4g)\n",
-                    visual.Mesh.TriangleCount(), options.segments, options.deflection);
+                    visual.Mesh().TriangleCount(), options.segments, options.deflection);
 
         BpxViewer viewer;
         viewer.Display(visual);

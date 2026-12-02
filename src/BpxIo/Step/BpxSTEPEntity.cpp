@@ -1,4 +1,8 @@
 #include "BpxSTEPEntity.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 BpxSTEPEntity::BpxSTEPEntity(BpxId id,
                              const std::string& type,
@@ -76,3 +80,5 @@ const BpxSTEPValue* BpxSTEPEntity::Arg(std::size_t index) const noexcept
 {
     return index < m_Args.size() ? &m_Args[index] : nullptr;
 }
+}  // namespace BpxNsIo
+

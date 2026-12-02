@@ -4,6 +4,10 @@
 #include "BpxCurve3d.h"
 #include "BpxSurface3d.h"
 #include "BpxVector3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 /**
  * @brief 线性拉伸曲面：把一条曲线沿固定向量扫掠
@@ -15,7 +19,7 @@
  *   `u` 使用 profile 自身的参数；`v=0` 是底边，`v=1` 是顶边。构造期克隆
  *   profile，之后原曲线可销毁。
  *
- *   该曲面是 BpxExtruder 侧面片的精确几何载体，支持直线、圆、Bézier、NURBS
+ *   该曲面是 BpxMakeExtrusion 侧面片的精确几何载体，支持直线、圆、Bézier、NURBS
  *   等任意 BpxCurve3d 派生曲线。
  */
 class BpxLinearSweepSurface final : public BpxSurface3d
@@ -80,4 +84,5 @@ private:
     double m_ProfileStep = 1e-6;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_LINEARSWEEPSURFACE_H_INCLUDED

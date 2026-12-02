@@ -5,6 +5,10 @@
 #include "BpxSTEPUtil.h"
 
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -89,7 +93,7 @@ BpxSTEPContext BpxSTEPParser::Parse()
     while (Current().Type != BpxSTEPTokenType::End)
     {
         if (Current().Type == BpxSTEPTokenType::Identifier &&
-            BpxSTEPUtil::ToUpper(Current().Text) == "HEADER")
+            BpxNsIo::ToUpper(Current().Text) == "HEADER")
         {
             Advance();
             Expect(BpxSTEPTokenType::Semicolon, "';' after HEADER");
@@ -97,7 +101,7 @@ BpxSTEPContext BpxSTEPParser::Parse()
             continue;
         }
         if (Current().Type == BpxSTEPTokenType::Identifier &&
-            BpxSTEPUtil::ToUpper(Current().Text) == "DATA")
+            BpxNsIo::ToUpper(Current().Text) == "DATA")
         {
             Advance();
             Expect(BpxSTEPTokenType::Semicolon, "';' after DATA");
@@ -105,7 +109,7 @@ BpxSTEPContext BpxSTEPParser::Parse()
             continue;
         }
         if (Current().Type == BpxSTEPTokenType::Identifier &&
-            BpxSTEPUtil::ToUpper(Current().Text) == "ENDSEC")
+            BpxNsIo::ToUpper(Current().Text) == "ENDSEC")
         {
             Advance();
             Match(BpxSTEPTokenType::Semicolon);
@@ -125,9 +129,9 @@ BpxSTEPContext BpxSTEPParser::Parse()
 void BpxSTEPParser::ParseHeader(BpxSTEPContext& context)
 {
     while (Current().Type == BpxSTEPTokenType::Identifier &&
-           BpxSTEPUtil::ToUpper(Current().Text) != "ENDSEC")
+           BpxNsIo::ToUpper(Current().Text) != "ENDSEC")
     {
-        const std::string record = BpxSTEPUtil::ToUpper(Current().Text);
+        const std::string record = BpxNsIo::ToUpper(Current().Text);
         Advance();
         const std::vector<BpxSTEPValue> args = ParseValueList(true);
         Match(BpxSTEPTokenType::Comma);
@@ -155,7 +159,7 @@ void BpxSTEPParser::ParseHeader(BpxSTEPContext& context)
         }
     }
     if (Current().Type == BpxSTEPTokenType::Identifier &&
-        BpxSTEPUtil::ToUpper(Current().Text) == "ENDSEC")
+        BpxNsIo::ToUpper(Current().Text) == "ENDSEC")
     {
         Advance();
         Match(BpxSTEPTokenType::Semicolon);
@@ -167,7 +171,7 @@ void BpxSTEPParser::ParseData(BpxSTEPContext& context)
     while (Current().Type != BpxSTEPTokenType::End)
     {
         if (Current().Type == BpxSTEPTokenType::Identifier &&
-            BpxSTEPUtil::ToUpper(Current().Text) == "ENDSEC")
+            BpxNsIo::ToUpper(Current().Text) == "ENDSEC")
         {
             Advance();
             Match(BpxSTEPTokenType::Semicolon);
@@ -198,7 +202,7 @@ BpxSTEPEntity BpxSTEPParser::ParseEntity()
 
     const BpxSTEPToken& type = Expect(BpxSTEPTokenType::Identifier, "entity type name");
     const std::vector<BpxSTEPValue> args = ParseValueList(true);
-    return BpxSTEPEntity(reference.Reference, BpxSTEPUtil::ToUpper(type.Text), args);
+    return BpxSTEPEntity(reference.Reference, BpxNsIo::ToUpper(type.Text), args);
 }
 
 std::vector<BpxSTEPValue> BpxSTEPParser::ParseComponents()
@@ -301,10 +305,12 @@ BpxSTEPValue BpxSTEPParser::ParseValue()
     {
         Advance();
         const std::vector<BpxSTEPValue> args = ParseValueList(true);
-        return BpxSTEPValue::MakeTyped(BpxSTEPUtil::ToUpper(token.Text), args);
+        return BpxSTEPValue::MakeTyped(BpxNsIo::ToUpper(token.Text), args);
     }
     default:
         throw BpxSTEPException("unexpected token in parameter list",
                                token.Line, token.Column, 0);
     }
 }
+}  // namespace BpxNsIo
+

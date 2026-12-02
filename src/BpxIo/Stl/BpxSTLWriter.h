@@ -20,8 +20,11 @@
 #include "BpxSTLOptions.h"
 
 #include <string>
+#include "BpxNs.h"
 
-class BpxShape;
+namespace BpxNsShape { class BpxShape; }
+namespace BpxNsIo
+{
 
 class BpxSTLWriter final
 {
@@ -66,4 +69,5 @@ private:
     BpxSTLLog m_Log;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STL_WRITER_H_INCLUDED

@@ -27,6 +27,10 @@
 #include "BpxCurve3d.h"
 #include "BpxPoint3d.h"
 #include "BpxVector3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxCircle3d final : public BpxCurve3d
 {
@@ -67,4 +71,5 @@ private:
     double m_Radius = 0.0;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_CIRCLE3D_H_INCLUDED

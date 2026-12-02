@@ -5,6 +5,10 @@
 #include "BpxRefCounted.h"
 
 #include <cassert>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 BpxRefCounted::BpxRefCounted(const BpxRefCounted&) noexcept
     : m_RefCount(0)
@@ -41,3 +45,5 @@ long BpxRefCounted::RefCount() const noexcept
 {
     return m_RefCount.load(std::memory_order_relaxed);
 }
+}  // namespace BpxNsFoundation
+

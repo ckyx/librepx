@@ -3,7 +3,7 @@
 本文件是 librepx 单元测试的说明：覆盖范围、运行方式、用例矩阵、断言约定、通过准则、
 已知缺口与维护流程。**改动被测代码后，请先读第 10 节再动手。**
 
-当前基线：**23 个测试源文件、284 条 CTest 记录（283 个 gtest 用例 + 1 条端到端示例），
+当前基线：**47 个测试源文件、437 条 CTest 记录（436 个 gtest 用例 + 1 条端到端示例），
 `build-refactor` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 ---
@@ -16,7 +16,7 @@
 | 接口契约测试 | `BpxCurve3d` / `BpxSurface3d` 多态、Clone、虚析构、`ParameterDomain` | 已建立 |
 | 拓扑/所有权测试 | 句柄拥有/借用、图令牌 `IsSame`、跨图组合、Storage/Index | 已建立 |
 | 建模链路测试 | 点列与 BREP 两种 Maker 路径、闭合线框、壳/体/复合体 | 已建立 |
-| 可视化测试 | `BpxVisualShape`/`BpxMeshBuilder` 的平面裁剪与曲面参数采样 | 已建立 |
+| 可视化测试 | `BpxVShape`/`BpxMeshBuilder` 的平面裁剪与曲面参数采样 | 已建立 |
 | 构建形态验证 | 静态库 / 动态库两种链接形态 | 手工验证 |
 | 安装/消费验证 | `find_package(librepx CONFIG)` 后能否编译运行 | 手工验证（见第 9 节） |
 | Exchange / Algorithms | STEP 读入、网格重建 | 未建立（占位模块） |
@@ -42,7 +42,8 @@ Tests/
 ├── test_BpxHandle.cpp               #  9 条：拥有/借用/计数/移动/转换
 ├── test_BpxIncrementalMesh.cpp      #  8 条：平面三角化
 ├── test_BpxLine3d.cpp               # 12 条
-├── test_BpxMakers.cpp               # 31 条：八个 Maker + BREP 链 + 类型化 Make + 跨图身份
+├── test_BpxMakeCompound.cpp              # 4 条：复合体跨图装配、空列表、空子形状、结果保活
+├── test_BpxMakeExtrusion.cpp             # 拉伸链（用 TestShapes.h 装配截面与结果壳）
 ├── test_BpxMesh.cpp                 #  8 条 + 3 条 static_assert
 ├── test_BpxPlaneSurface.cpp         # 19 条 + 7 条 static_assert
 ├── test_BpxPoint3d.cpp              # 17 条
@@ -55,7 +56,7 @@ Tests/
 ├── test_BpxVector3d.cpp             # 19 条
 ├── test_BpxVertex.cpp               # 11 条
 ├── test_BpxViewer.cpp               #  4 条（后三条默认 SKIP；未启用 visual 时 1 条占位）
-├── test_BpxVisualShape.cpp          # 10 条
+├── test_BpxVShape.cpp               # 11 条
 ├── test_BpxWire.cpp                 # 16 条 + 5 条 static_assert
 ├── test_Main.cpp                    # 端到端示例（Vertex→…→Solid 立方体 + 显示）
 └── README.md
@@ -104,7 +105,7 @@ cmake --build build-refactor --config Debug --target bpx
 cmake --build build-refactor --config Debug
 
 # 只构建某个测试
-cmake --build build-refactor --config Debug --target test_BpxMakers
+cmake --build build-refactor --config Debug --target test_BpxMakeExtrusion
 ```
 
 其它生成器：
@@ -177,8 +178,7 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 | `test_BpxShape` | 类型/方向、IsSame/IsEqual、空形状、基类指针 |
 | `test_BpxSolid` | 外壳/内壳、封闭性判定、地址稳定、非拷贝/移动 |
 | `test_BpxIncrementalMesh` | 平面三角化、节点/三角形数量、签名缓存 |
-| `test_BpxMakers` | 八个 Maker 的点列与 BREP 构造、类型化 `Make()`、跨图 Compound、错误类型 |
-| `test_BpxVisualShape` | 折线/端点/网格数量、平面面三角化、Rebuild、参数校验 |
+| `test_BpxVShape` | 折线/端点/网格数量、网格边界线框、公共边去重、Rebuild、参数校验 |
 | `test_BpxMesh` | 三角汤不变量、法向单位、绕序、壳/体合并 |
 | `test_BpxSurfaceTessellation` | 显示网格与 `BpxIncrementalMesh` 逐三角形一致、圆柱半 patch/球面 patch 面积对账、孔洞扣面积、Bézier patch、平面回归、Project 往返、ParameterDomain |
 | `test_BpxViewer` | 选项默认值；隐藏上下文/线框/实心两帧（默认 SKIP） |
@@ -221,7 +221,7 @@ ctest --test-dir build-refactor -C Debug -R ViewerWindow --output-on-failure
 4. 静态库与动态库至少各跑一次全量用例（发布前）；
 5. 安装后的 `find_package` 消费验证可编译运行（发布前）。
 
-当前基线：**23 个测试源文件、284 条 CTest（283 gtest + 1 smoke），3 条窗口用例 SKIP。**
+当前基线：**47 个测试源文件、437 条 CTest（436 gtest + 1 smoke），3 条窗口用例 SKIP。**
 
 ---
 

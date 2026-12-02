@@ -1,6 +1,6 @@
 /**
  * @file  BpxShapeCheckAlgo.cpp
- * @brief BpxShapeCheck 的实现（只读邻接扫描 + 顶点 link 环检查）
+ * @brief BpxShapeCheckAlgo 的实现（只读邻接扫描 + 顶点 link 环检查）
  */
 #include "BpxShapeCheckAlgo.h"
 
@@ -14,6 +14,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -261,7 +265,7 @@ std::string BpxShapeCheckReport::ToString() const
     return text.str();
 }
 
-BpxShapeCheckReport BpxShapeCheck::Check(const BpxTpShell& shell)
+BpxShapeCheckReport BpxShapeCheckAlgo::Check(const BpxTpShell& shell)
 {
     BpxShapeCheckReport report;
 
@@ -426,7 +430,7 @@ BpxShapeCheckReport BpxShapeCheck::Check(const BpxTpShell& shell)
     return report;
 }
 
-BpxShapeCheckReport BpxShapeCheck::Check(const BpxTpSolid& solid)
+BpxShapeCheckReport BpxShapeCheckAlgo::Check(const BpxTpSolid& solid)
 {
     BpxShapeCheckReport report = Check(solid.OuterShell());
 
@@ -437,4 +441,5 @@ BpxShapeCheckReport BpxShapeCheck::Check(const BpxTpSolid& solid)
 
     return report;
 }
+}  // namespace BpxNsAlgorithms
 

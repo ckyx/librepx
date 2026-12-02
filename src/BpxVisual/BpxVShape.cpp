@@ -6,8 +6,8 @@
 #include "BpxShape.h"
 
 #include "BpxIncrementalMesh.h"
-#include "BpxMesh2GL.h"
-#include "BpxMeshBoundary.h"
+#include "BpxMeshToGl.h"
+#include "BpxTopologyOps.h"
 
 #include "BpxTpCoEdge.h"
 #include "BpxTpCompound.h"
@@ -26,6 +26,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 namespace
 {
@@ -232,7 +236,7 @@ double DistanceToPolyline(const std::vector<BpxPoint3d>& polyline,
     for (std::size_t i = 1; i < polyline.size(); ++i)
     {
         best = std::min(best,
-                        bpx::mesh::detail::DistancePointToSegment(
+                        BpxNsMeshDetail::DistancePointToSegment(
                             probe, polyline[i - 1], polyline[i]));
     }
 
@@ -555,7 +559,7 @@ private:
 
             std::vector<BpxPoint3d> points;
 
-            if (!bpx::mesh::detail::SampleEdge(
+            if (!BpxNsMeshDetail::SampleEdge(
                     coEdge, linearDeflection, kAngularDeflection, points) ||
                 points.size() < 2)
             {
@@ -800,7 +804,7 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             AppendFacePoints(m_PointPositions, bounds, *face);
             AppendFaceLines(m_LinePositions, *face, faceMesh, segmentsPerEdge);
 
-            m_Mesh = BpxMesh2GL::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
         }
 
         break;
@@ -815,7 +819,7 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             CollectShellVisual(*shell, tessellator, linearDeflection,
                                m_LinePositions, m_PointPositions, bounds);
 
-            m_Mesh = BpxMesh2GL::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
         }
 
         break;
@@ -832,7 +836,7 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             CollectShellVisual(shell, tessellator, linearDeflection,
                                m_LinePositions, m_PointPositions, bounds);
 
-            m_Mesh = BpxMesh2GL::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
         }
 
         break;
@@ -909,3 +913,5 @@ void BpxVShape::Rebuild(const BpxShape& shape,
 {
     Rebuild(shape.Get(), segmentsPerEdge, linearDeflection);
 }
+}  // namespace BpxNsVisual
+

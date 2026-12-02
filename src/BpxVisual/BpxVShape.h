@@ -5,7 +5,7 @@
  *
  * @details
  *   本类是可视化层唯一“烘数据”的地方，链路严格单向：
- *   `BpxIncrementalMesh`（三角化 + 合并焊接）→ `BpxMesh` → `BpxMesh2GL` → `BpxGLMesh`。
+ *   `BpxIncrementalMesh`（三角化 + 合并焊接）→ `BpxMesh` → `BpxMeshToGl` → `BpxGlMesh`。
  *   构造/重建时一次烘好数据，之后只被渲染线程读。
  * @par 单位
  *   沿用库内约定，全部为毫米。
@@ -13,7 +13,7 @@
 #ifndef BPX_GLVIEWER_VSHAPE_H_INCLUDED
 #define BPX_GLVIEWER_VSHAPE_H_INCLUDED
 
-#include "BpxGLMesh.h"
+#include "BpxGlMesh.h"
 #include "BpxMat4.h"
 
 /**
@@ -21,11 +21,15 @@
  * @note  BpxVisual 只按指针读拓扑，不持有所有权；
  *        实体寿命由调用方（BpxShape/BpxTpStorage）保证。
  */
-class BpxTpShape;
-class BpxShape;
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology { class BpxTpShape; }
+namespace BpxNsShape { class BpxShape; }
+namespace BpxNsVisual
+{
 
 /// 一个形状的可视化数据：折线、端点与实心面（数据在构造/重建时一次性烘好）
 class BpxVShape final
@@ -34,7 +38,7 @@ public:
     BpxVShape() = default;
 
     /// 面三角化结果；只显示边时 `HasGeometry()` 为 false
-    const BpxGLMesh& Mesh() const noexcept { return m_Mesh; }
+    const BpxGlMesh& Mesh() const noexcept { return m_Mesh; }
 
     /// 每两个点构成一条线段，xyz 连续排列
     const std::vector<float>& LinePositions() const noexcept { return m_LinePositions; }
@@ -96,7 +100,7 @@ public:
     void Clear() noexcept;
 
 private:
-    BpxGLMesh m_Mesh;
+    BpxGlMesh m_Mesh;
     std::vector<float> m_LinePositions;
     std::vector<float> m_PointPositions;
     BpxVec3f m_Min = BpxVec3f(0.0f, 0.0f, 0.0f);
@@ -104,4 +108,5 @@ private:
     bool m_HasGeometry = false;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_VSHAPE_H_INCLUDED

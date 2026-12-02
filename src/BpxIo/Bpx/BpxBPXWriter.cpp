@@ -40,6 +40,10 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -54,7 +58,7 @@ struct BpxBPXWriteError
 
 struct SectionInfo
 {
-    BpxBPXFormat::Section Kind;
+    BpxNsIo::Section Kind;
     std::size_t Offset;
     std::size_t Length;
 };
@@ -139,33 +143,33 @@ public:
         BpxBPXByteWriter payload;
 
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Meta, meta);
+                   BpxNsIo::Section::Meta, meta);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Geometry, geometry);
+                   BpxNsIo::Section::Geometry, geometry);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Vertex, vertex);
+                   BpxNsIo::Section::Vertex, vertex);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Edge, edge);
+                   BpxNsIo::Section::Edge, edge);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::CoEdge, coEdge);
+                   BpxNsIo::Section::CoEdge, coEdge);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Wire, wire);
+                   BpxNsIo::Section::Wire, wire);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Face, face);
+                   BpxNsIo::Section::Face, face);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Shell, shell);
+                   BpxNsIo::Section::Shell, shell);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Solid, solid);
+                   BpxNsIo::Section::Solid, solid);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Compound, compound);
+                   BpxNsIo::Section::Compound, compound);
         AddSection(payload, sections,
-                   BpxBPXFormat::Section::Roots, roots);
+                   BpxNsIo::Section::Roots, roots);
 
         BpxBPXByteWriter file;
         const std::uint32_t headerSize =
-            BpxBPXFormat::kHeaderBaseSize +
+            BpxNsIo::kHeaderBaseSize +
             static_cast<std::uint32_t>(sections.size()) *
-                BpxBPXFormat::kSectionEntrySize;
+                BpxNsIo::kSectionEntrySize;
 
         const std::uint64_t payloadSize =
             static_cast<std::uint64_t>(payload.Size());
@@ -176,12 +180,12 @@ public:
 
         file.Append(
             reinterpret_cast<const std::uint8_t*>(
-                BpxBPXFormat::kMagic),
+                BpxNsIo::kMagic),
             8);
-        file.U32(BpxBPXFormat::kVersion);
-        file.U32(BpxBPXFormat::kFlagLittleEndian |
+        file.U32(BpxNsIo::kVersion);
+        file.U32(BpxNsIo::kFlagLittleEndian |
                  (m_Options.WriteChecksum
-                      ? BpxBPXFormat::kFlagChecksum
+                      ? BpxNsIo::kFlagChecksum
                       : 0u));
         file.U32(headerSize);
         file.U32(static_cast<std::uint32_t>(sections.size()));
@@ -206,7 +210,7 @@ private:
     void AddSection(
         BpxBPXByteWriter& payload,
         std::vector<SectionInfo>& sections,
-        BpxBPXFormat::Section kind,
+        BpxNsIo::Section kind,
         const std::vector<std::uint8_t>& data)
     {
         SectionInfo info;
@@ -233,7 +237,7 @@ private:
         WriteMetaPair(
             writer,
             "schemaVersion",
-            std::to_string(BpxBPXFormat::kVersion));
+            std::to_string(BpxNsIo::kVersion));
         WriteMetaPair(writer, "units", "mm");
         WriteMetaPair(writer, "model", m_Options.ModelName);
         WriteMetaPair(writer, "author", m_Options.Author);
@@ -278,7 +282,7 @@ private:
         for (const GeometryInfo& info : m_GeometryOrder)
         {
             BpxBPXByteWriter payload;
-            const BpxBPXFormat::GeometryKind kind =
+            const BpxNsIo::GeometryKind kind =
                 WriteGeometryPayload(payload, info);
 
             writer.U64(info.Id);
@@ -290,7 +294,7 @@ private:
         out = writer.Data();
     }
 
-    BpxBPXFormat::GeometryKind WriteGeometryPayload(
+    BpxNsIo::GeometryKind WriteGeometryPayload(
         BpxBPXByteWriter& payload,
         const GeometryInfo& info)
     {
@@ -303,7 +307,7 @@ private:
             {
                 payload.Point(line->Origin());
                 payload.Vector(line->Direction());
-                return BpxBPXFormat::GeometryKind::Line;
+                return BpxNsIo::GeometryKind::Line;
             }
 
             if (const BpxCircle3d* circle =
@@ -313,7 +317,7 @@ private:
                 payload.Vector(circle->NormalDirection());
                 payload.Vector(circle->UDirection());
                 payload.F64(circle->Radius());
-                return BpxBPXFormat::GeometryKind::Circle;
+                return BpxNsIo::GeometryKind::Circle;
             }
 
             if (const BpxBezier3d* bezier =
@@ -326,7 +330,7 @@ private:
                 {
                     payload.Point(point);
                 }
-                return BpxBPXFormat::GeometryKind::BezierCurve;
+                return BpxNsIo::GeometryKind::BezierCurve;
             }
 
             if (const BpxNurbsCurve* nurbs =
@@ -355,7 +359,7 @@ private:
                 }
 
                 payload.U32(static_cast<std::uint32_t>(nurbs->Degree()));
-                return BpxBPXFormat::GeometryKind::NurbsCurve;
+                return BpxNsIo::GeometryKind::NurbsCurve;
             }
 
             if (const BpxTranslatedCurve3d* translated =
@@ -363,7 +367,7 @@ private:
             {
                 payload.U64(GeometryId(translated->Basis()));
                 payload.Vector(translated->Offset());
-                return BpxBPXFormat::GeometryKind::TranslatedCurve;
+                return BpxNsIo::GeometryKind::TranslatedCurve;
             }
 
             throw BpxBPXWriteError{
@@ -381,7 +385,7 @@ private:
                 payload.Point(plane->Origin());
                 payload.Vector(plane->UDirection());
                 payload.Vector(plane->VDirection());
-                return BpxBPXFormat::GeometryKind::Plane;
+                return BpxNsIo::GeometryKind::Plane;
             }
 
             if (const BpxCylinderSurface* cylinder =
@@ -390,7 +394,7 @@ private:
                 payload.Point(cylinder->Origin());
                 payload.Vector(cylinder->AxisDirection());
                 payload.F64(cylinder->Radius());
-                return BpxBPXFormat::GeometryKind::Cylinder;
+                return BpxNsIo::GeometryKind::Cylinder;
             }
 
             if (const BpxSphereSurface* sphere =
@@ -398,7 +402,7 @@ private:
             {
                 payload.Point(sphere->Center());
                 payload.F64(sphere->Radius());
-                return BpxBPXFormat::GeometryKind::Sphere;
+                return BpxNsIo::GeometryKind::Sphere;
             }
 
             if (const BpxTorusSurface* torus =
@@ -408,7 +412,7 @@ private:
                 payload.Vector(torus->AxisDirection());
                 payload.F64(torus->MajorRadius());
                 payload.F64(torus->MinorRadius());
-                return BpxBPXFormat::GeometryKind::Torus;
+                return BpxNsIo::GeometryKind::Torus;
             }
 
             if (const BpxBezierSurface* bezier =
@@ -417,7 +421,7 @@ private:
                 const std::vector<std::vector<BpxPoint3d>>& net =
                     bezier->ControlNet();
                 WritePointNet(payload, net);
-                return BpxBPXFormat::GeometryKind::BezierSurface;
+                return BpxNsIo::GeometryKind::BezierSurface;
             }
 
             if (const BpxNurbsSurface* nurbs =
@@ -443,7 +447,7 @@ private:
                 WriteDoubles(payload, nurbs->VKnots());
                 payload.U32(static_cast<std::uint32_t>(nurbs->UDegree()));
                 payload.U32(static_cast<std::uint32_t>(nurbs->VDegree()));
-                return BpxBPXFormat::GeometryKind::NurbsSurface;
+                return BpxNsIo::GeometryKind::NurbsSurface;
             }
 
             if (const BpxRevolutionSurface* revolution =
@@ -454,7 +458,7 @@ private:
                 payload.U64(profileId);
                 payload.Point(revolution->AxisOrigin());
                 payload.Vector(revolution->AxisDirection());
-                return BpxBPXFormat::GeometryKind::RevolutionSurface;
+                return BpxNsIo::GeometryKind::RevolutionSurface;
             }
 
             if (const BpxLinearSweepSurface* sweep =
@@ -464,7 +468,7 @@ private:
                 payload.Vector(sweep->SweepVector());
                 payload.F64(sweep->FirstParameter());
                 payload.F64(sweep->LastParameter());
-                return BpxBPXFormat::GeometryKind::LinearSweepSurface;
+                return BpxNsIo::GeometryKind::LinearSweepSurface;
             }
 
             throw BpxBPXWriteError{
@@ -577,7 +581,7 @@ private:
         if (pcurve == nullptr)
         {
             writer.U8(static_cast<std::uint8_t>(
-                BpxBPXFormat::PCurveKind::None));
+                BpxNsIo::PCurveKind::None));
             return;
         }
 
@@ -585,7 +589,7 @@ private:
                 dynamic_cast<const BpxLine2d*>(pcurve))
         {
             writer.U8(static_cast<std::uint8_t>(
-                BpxBPXFormat::PCurveKind::Line));
+                BpxNsIo::PCurveKind::Line));
             writer.F64(line->Origin().U());
             writer.F64(line->Origin().V());
             writer.F64(line->DU());
@@ -597,7 +601,7 @@ private:
                 dynamic_cast<const BpxCircle2d*>(pcurve))
         {
             writer.U8(static_cast<std::uint8_t>(
-                BpxBPXFormat::PCurveKind::Circle));
+                BpxNsIo::PCurveKind::Circle));
             writer.F64(circle->Center().U());
             writer.F64(circle->Center().V());
             writer.F64(circle->Radius());
@@ -610,7 +614,7 @@ private:
                 dynamic_cast<const BpxNurbsCurve2d*>(pcurve))
         {
             writer.U8(static_cast<std::uint8_t>(
-                BpxBPXFormat::PCurveKind::Nurbs));
+                BpxNsIo::PCurveKind::Nurbs));
             writer.U32(static_cast<std::uint32_t>(nurbs->Degree()));
             writer.U32(static_cast<std::uint32_t>(
                 nurbs->ControlPointCount()));
@@ -1142,3 +1146,5 @@ const BpxBPXWriterOptions& BpxBPXWriter::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
+

@@ -57,7 +57,7 @@ PCURVE(name, basis_curve, reference_to_curve)
 （以及 `FACE_OUTER_BOUND`）的 `orientation` 只表示该线框相对边界的方向。
 两者必须做异或：同向时保留线框方向，反向时反转线框。外环与每个内环分别按
 `orientation != same_sense` 反转，不能只看 `FACE_BOUND.orientation`；否则
-`same_sense=.F.` 的面会把整圈 CoEdge 方向弄反，`BpxShapeCheck` 报
+`same_sense=.F.` 的面会把整圈 CoEdge 方向弄反，`BpxShapeCheckAlgo` 报
 `EdgeOrientationMismatch`，网格化也可能因边界绕序错误而失败。
 
 `complex.stp` 中 `#253`、`#142` 两个 `same_sense=.F.` 面即由该规则修正。

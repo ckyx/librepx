@@ -18,9 +18,11 @@
 
 #include <cmath>
 #include <cstddef>
+#include "BpxNs.h"
 
-namespace BpxMath
+namespace BpxNsMath
 {
+
 /// 判定轴/方向是否退化为零向量时使用的长度阈值
 constexpr double kMinimumLength = 1e-12;
 
@@ -192,6 +194,5 @@ inline double BernsteinDerivative(
     return static_cast<double>(degree) * (previous - current);
 }
 
-}  // namespace BpxMath
-
+}  // namespace BpxNsMath
 #endif  // BPX_MATH_H_INCLUDED

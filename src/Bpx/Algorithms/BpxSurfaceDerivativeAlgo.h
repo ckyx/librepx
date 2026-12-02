@@ -33,6 +33,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 曲面在一点的点值、一阶/二阶偏导、单位法向与主曲率
@@ -71,15 +75,24 @@ struct BpxSurfaceDerivative
 };
 
 /**
- * @brief 求参数 (u, v) 处的点、一阶/二阶偏导与主曲率
- * @param surface 目标曲面
- * @param u 参数 u（弧度或毫米，由曲面自身定义）
- * @param v 参数 v
- * @return 求值结果；曲面对该参数无定义或分量非有限时 `Valid == false`
+ * @brief 曲面微分算法（类名 = 文件名）
+ * @details 唯一入口 `Evaluate`；数据载体是文件内的 `BpxSurfaceDerivative`。
  */
-BpxSurfaceDerivative BpxSurfaceDerivativeAlgo(
-    const BpxSurface3d& surface,
-    double u,
-    double v);
+class BpxSurfaceDerivativeAlgo final
+{
+public:
+    /**
+     * @brief 求参数 (u, v) 处的点、一阶/二阶偏导与主曲率
+     * @param surface 目标曲面
+     * @param u 参数 u（弧度或毫米，由曲面自身定义）
+     * @param v 参数 v
+     * @return 求值结果；曲面对该参数无定义或分量非有限时 `Valid == false`
+     */
+    static BpxSurfaceDerivative Evaluate(
+        const BpxSurface3d& surface,
+        double u,
+        double v);
+};
 
+}  // namespace BpxNsAlgorithms
 #endif  // BPX_ALGORITHMS_SURFACEDERIVATIVEALGO_H_INCLUDED

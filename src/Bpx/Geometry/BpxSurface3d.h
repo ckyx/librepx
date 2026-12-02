@@ -6,6 +6,10 @@
 #include "BpxVector3d.h"
 
 #include <memory>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxSurface3d : public BpxRefCounted
 {
@@ -71,9 +75,10 @@ public:
      * @note  只作为**网格化路径选择**的提示（平面走二维投影），不参与裁剪
      *        判定。参数平面由 BpxPlaneSurface 覆盖为 true；解析曲面即使几何上
      *        恰好平面化（例如退化的 Bezier 曲面）也按 false 处理，由
-     *        BpxSurfaceTraitsAnalyzer 的采样判据兜底。
+     *        BpxTraitsAnalyzer 的采样判据兜底。
      */
     virtual bool IsPlanar() const;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_SURFACE3D_H_INCLUDED

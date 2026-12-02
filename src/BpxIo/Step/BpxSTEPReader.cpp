@@ -6,6 +6,10 @@
 
 #include <fstream>
 #include <sstream>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 BpxSTEPReader::BpxSTEPReader(BpxSTEPReaderOptions options)
     : m_Options(options)
@@ -71,3 +75,5 @@ const BpxSTEPReaderOptions& BpxSTEPReader::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
+

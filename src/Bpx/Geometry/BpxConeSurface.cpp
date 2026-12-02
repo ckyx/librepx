@@ -4,6 +4,10 @@
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxConeSurface::BpxConeSurface(
     const BpxPoint3d& origin,
@@ -16,33 +20,33 @@ BpxConeSurface::BpxConeSurface(
 {
     constexpr double kHalfPi = 1.570796326794896619231321691639751442;
 
-    if (!BpxMath::IsFinite(origin))
+    if (!BpxNsMath::IsFinite(origin))
     {
         throw std::invalid_argument(
             "BpxConeSurface: origin is not finite.");
     }
 
-    if (!BpxMath::IsFinite(axisDirection) ||
-        axisDirection.Length() <= BpxMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(axisDirection) ||
+        axisDirection.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxConeSurface: axis direction must be finite and non-zero.");
     }
 
-    if (!BpxMath::IsFinite(radius) || radius <= 0.0)
+    if (!BpxNsMath::IsFinite(radius) || radius <= 0.0)
     {
         throw std::invalid_argument(
             "BpxConeSurface: radius must be finite and positive.");
     }
 
-    if (!BpxMath::IsFinite(semiAngle) || std::abs(semiAngle) >= kHalfPi)
+    if (!BpxNsMath::IsFinite(semiAngle) || std::abs(semiAngle) >= kHalfPi)
     {
         throw std::invalid_argument(
             "BpxConeSurface: semi angle must be finite and inside (-pi/2, pi/2).");
     }
 
     m_Axis = axisDirection.Normalized();
-    m_UDirection = BpxMath::AnyPerpendicularUnit(m_Axis);
+    m_UDirection = BpxNsMath::AnyPerpendicularUnit(m_Axis);
     m_VDirection = m_Axis.Cross(m_UDirection);
     m_Tangent = std::tan(m_SemiAngle);
 }
@@ -100,16 +104,16 @@ bool BpxConeSurface::Project(
     constexpr double kTwoPi = 6.283185307179586476925286766559005768;
     constexpr double kTiny = 1.0e-12;
 
-    if (!BpxMath::IsFinite(point))
+    if (!BpxNsMath::IsFinite(point))
     {
         return false;
     }
 
-    const BpxVector3d offset = BpxMath::VectorBetween(m_Origin, point);
+    const BpxVector3d offset = BpxNsMath::VectorBetween(m_Origin, point);
 
-    const double cosine = BpxMath::Dot(offset, m_UDirection);
-    const double sine = BpxMath::Dot(offset, m_VDirection);
-    const double axial = BpxMath::Dot(offset, m_Axis);
+    const double cosine = BpxNsMath::Dot(offset, m_UDirection);
+    const double sine = BpxNsMath::Dot(offset, m_VDirection);
+    const double axial = BpxNsMath::Dot(offset, m_Axis);
 
     u = std::atan2(sine, cosine);
 
@@ -172,3 +176,5 @@ double BpxConeSurface::SemiAngle() const noexcept
 {
     return m_SemiAngle;
 }
+}  // namespace BpxNsGeometry
+

@@ -10,6 +10,10 @@
 
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPTokenizer
 {
@@ -40,4 +44,5 @@ private:
     std::size_t m_Column = 1;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_TOKENIZER_H_INCLUDED

@@ -9,6 +9,10 @@
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 体的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using SolidId = BpxId;
@@ -85,4 +89,5 @@ private:
     std::vector<BpxHandle<BpxTpShell>> m_InnerShells;
 };
 
+}  // namespace BpxNsTopology
 #endif //__BpxSolid_H__

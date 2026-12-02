@@ -10,6 +10,10 @@
 
 #include <cstddef>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 enum class BpxSTEPTokenType
 {
@@ -44,4 +48,5 @@ struct BpxSTEPToken
     std::size_t Column = 1;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_TOKEN_H_INCLUDED

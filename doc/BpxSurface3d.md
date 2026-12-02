@@ -91,4 +91,4 @@ BpxHandle<BpxSurface3d> copy = surface->Clone();   // 独立副本
 ```
 
 可视化层用 `ParameterDomain` 决定非平面面的采样范围（见
-[BpxVisualShape.md](BpxVisualShape.md)）。
+[BpxVShape.md](BpxVShape.md)）。

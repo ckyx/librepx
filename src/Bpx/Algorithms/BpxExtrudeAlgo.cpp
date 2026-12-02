@@ -27,6 +27,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 namespace
 {
@@ -220,7 +224,7 @@ BpxHandle<BpxCurve2d> MakeCapPCurve(
     {
         const double span = last - first;
 
-        if (span <= BpxMath::kMinimumLength)
+        if (span <= BpxNsMath::kMinimumLength)
         {
             return {};
         }
@@ -244,10 +248,10 @@ BpxHandle<BpxCurve2d> MakeCapPCurve(
 
     if (const BpxCircle3d* circle = dynamic_cast<const BpxCircle3d*>(&curve))
     {
-        const double alignment = BpxMath::Dot(
+        const double alignment = BpxNsMath::Dot(
             circle->NormalDirection(), surface.NormalDirection());
 
-        if (std::abs(alignment) <= BpxMath::kMinimumLength)
+        if (std::abs(alignment) <= BpxNsMath::kMinimumLength)
         {
             return {};
         }
@@ -428,8 +432,8 @@ BpxVector3d MakeDisplacement(
             "BpxExtrudeAlgo: height must be finite and positive");
     }
 
-    if (!BpxMath::IsFinite(direction) ||
-        direction.Length() <= BpxMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(direction) ||
+        direction.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxExtrudeAlgo: direction must be finite and non-zero");
@@ -443,18 +447,18 @@ BpxHandle<BpxShape> BuildExtrusion(
     const BpxVector3d& displacement)
 {
     BpxProfilePlane plane =
-        BpxAnalyzePlanarProfile(profile);
+        BpxProfilePlaneAlgo::AnalyzePlanar(profile);
 
-    if (std::abs(BpxMath::Dot(
+    if (std::abs(BpxNsMath::Dot(
             plane.Normal, displacement)) <=
-        BpxMath::kMinimumLength)
+        BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxExtrudeAlgo: displacement is parallel to the profile plane");
     }
 
     BpxProfileLoops loops =
-        BpxExtractProfileLoops(profile);
+        BpxProfilePlaneAlgo::ExtractLoops(profile);
 
     BpxHandle<BpxTpGraph> graph = BpxMakeHandle<BpxTpGraph>();
     BpxTpStorage& storage = graph->Storage();
@@ -470,7 +474,7 @@ BpxHandle<BpxShape> BuildExtrusion(
     loopTopology.reserve(1 + loops.Inner.size());
 
     const double side =
-        BpxMath::Dot(plane.Normal, displacement);
+        BpxNsMath::Dot(plane.Normal, displacement);
     const BpxOrientation outerSideOrientation =
         side >= 0.0
             ? BpxOrientation::Forward
@@ -544,19 +548,19 @@ BpxHandle<BpxShape> BuildExtrusion(
 }
 }  // namespace
 
-BpxVector3d BpxExtrudeDisplacementAlgo(
+BpxVector3d BpxExtrudeAlgo::Displacement(
     const BpxVector3d& direction,
     double height)
 {
     return MakeDisplacement(direction, height);
 }
 
-BpxHandle<BpxShape> BpxExtrudeProfileAlgo(
+BpxHandle<BpxShape> BpxExtrudeAlgo::Profile(
     const BpxShape& profile,
     const BpxVector3d& displacement)
 {
-    if (!BpxMath::IsFinite(displacement) ||
-        displacement.Length() <= BpxMath::kMinimumLength)
+    if (!BpxNsMath::IsFinite(displacement) ||
+        displacement.Length() <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxExtrudeAlgo: displacement must be finite and non-zero");
@@ -564,4 +568,5 @@ BpxHandle<BpxShape> BpxExtrudeProfileAlgo(
 
     return BuildExtrusion(profile, displacement);
 }
+}  // namespace BpxNsAlgorithms
 

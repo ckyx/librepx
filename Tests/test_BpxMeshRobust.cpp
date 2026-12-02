@@ -4,11 +4,25 @@
  */
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxMesh.h"
-#include "BpxMeshNode.h"
+#include "BpxMesh.h"
 #include "BpxMeshRobust.h"
-#include "BpxMeshTriangle.h"
-#include "BpxMeshTypes.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxPlaneSurface.h"
 #include "BpxSphereSurface.h"
 
@@ -41,7 +55,7 @@ std::vector<std::vector<BpxPoint3d>> QuadRing()
 TEST(MeshRobustAcceptance, ValidQuadPasses)
 {
     const BpxMesh mesh = MakeQuad();
-    const auto report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    const auto report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, QuadRing(), 0.1);
 
     EXPECT_TRUE(report.IsValid);
@@ -60,17 +74,17 @@ TEST(MeshRobustAcceptance, DetectsDuplicateAndNonManifold)
     BpxMesh mesh = MakeQuad();
     mesh.Triangles().push_back(BpxMeshTriangle{0, 1, 2});
 
-    auto report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    auto report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, QuadRing(), 0.1);
     EXPECT_FALSE(report.IsValid);
     EXPECT_EQ(report.DuplicateTriangles, 1u);
     EXPECT_EQ(report.DirectedDuplicates, 3u);
 
     mesh.Triangles().push_back(BpxMeshTriangle{0, 3, 2});
-    report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, QuadRing(), 0.1);
     EXPECT_GT(report.NonManifoldEdges, 0u);
-    EXPECT_TRUE(std::isinf(bpx::mesh::ScoreMeshAcceptance(report, 0.1)));
+    EXPECT_TRUE(std::isinf(BpxNsMesh::ScoreMeshAcceptance(report, 0.1)));
 }
 
 TEST(MeshRobustAcceptance, DetectsBrokenRingSegments)
@@ -80,7 +94,7 @@ TEST(MeshRobustAcceptance, DetectsBrokenRingSegments)
         {BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(1.0, 1.0, 0.0),
          BpxPoint3d(1.0, 0.0, 0.0), BpxPoint3d(0.0, 1.0, 0.0)}};
 
-    const auto report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    const auto report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, brokenRing, 0.1);
 
     EXPECT_EQ(report.MissingRingEdges, 1u);
@@ -97,14 +111,14 @@ TEST(MeshRobustAcceptance, DetectsInvalidIndexAndUnusedRingNode)
         {BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(1.0, 0.0, 0.0),
          BpxPoint3d(1.0, 1.0, 0.0), BpxPoint3d(0.0, 1.0, 0.0),
          BpxPoint3d(0.0, 0.0, 1.0)}};
-    const auto report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    const auto report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, ring, 0.1);
 
     EXPECT_FALSE(report.IsValid);
     EXPECT_EQ(report.InvalidIndices, 1u);
     EXPECT_GT(report.UnreferencedRingNodes, 0u);
     EXPECT_TRUE(std::isinf(
-        bpx::mesh::ScoreMeshAcceptance(report, 0.1)));
+        BpxNsMesh::ScoreMeshAcceptance(report, 0.1)));
 }
 
 TEST(MeshRobustAcceptance, DetectsDegenerateTriangle)
@@ -112,13 +126,13 @@ TEST(MeshRobustAcceptance, DetectsDegenerateTriangle)
     BpxMesh mesh = MakeQuad();
     mesh.Triangles().push_back(BpxMeshTriangle{0, 0, 1});
 
-    const auto report = bpx::mesh::EvaluateFaceMeshAcceptance(
+    const auto report = BpxNsMesh::EvaluateFaceMeshAcceptance(
         mesh, {}, nullptr, QuadRing(), 0.1);
 
     EXPECT_EQ(report.DegenerateTriangles, 1u);
     EXPECT_FALSE(report.IsValid);
     EXPECT_TRUE(std::isinf(
-        bpx::mesh::ScoreMeshAcceptance(report, 0.1)));
+        BpxNsMesh::ScoreMeshAcceptance(report, 0.1)));
 }
 
 TEST(MeshRobustResolution, PlaneUsesMinimumCellsAtAnyScale)
@@ -130,9 +144,9 @@ TEST(MeshRobustResolution, PlaneUsesMinimumCellsAtAnyScale)
                                 BpxVector3d(10.0, 0.0, 0.0),
                                 BpxVector3d(0.0, 10.0, 0.0));
 
-    const int a = bpx::mesh::CurvatureGridResolution(
+    const int a = BpxNsMesh::CurvatureGridResolution(
         small, 0.0, 1.0, 0.0, 1.0, 0.1, 0.5, 8, 128, 0);
-    const int b = bpx::mesh::CurvatureGridResolution(
+    const int b = BpxNsMesh::CurvatureGridResolution(
         large, 0.0, 1.0, 0.0, 1.0, 0.1, 0.5, 8, 128, 0);
 
     EXPECT_EQ(a, 8);
@@ -143,16 +157,16 @@ TEST(MeshRobustResolution, CurvatureAndDeflectionDriveCellCount)
 {
     const BpxSphereSurface sphere(BpxPoint3d(0.0, 0.0, 0.0), 10.0);
 
-    const int coarse = bpx::mesh::CurvatureGridResolution(
+    const int coarse = BpxNsMesh::CurvatureGridResolution(
         sphere, 0.4, 1.2, 1.0, 2.0, 0.5, 0.5, 8, 128, 0);
-    const int fine = bpx::mesh::CurvatureGridResolution(
+    const int fine = BpxNsMesh::CurvatureGridResolution(
         sphere, 0.4, 1.2, 1.0, 2.0, 0.05, 0.5, 8, 128, 0);
 
     EXPECT_GE(fine, coarse);
     EXPECT_GT(fine, 8);
     EXPECT_LE(fine, 128);
 
-    const int budgeted = bpx::mesh::CurvatureGridResolution(
+    const int budgeted = BpxNsMesh::CurvatureGridResolution(
         sphere, 0.4, 1.2, 1.0, 2.0, 0.05, 0.5, 8, 128, 200);
     EXPECT_LE(budgeted, 10);
 }

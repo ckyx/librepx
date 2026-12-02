@@ -70,5 +70,5 @@ for (const BpxTpCoEdge* coEdge : index.FindCoEdges(edge))
 }
 ```
 
-`BpxSolidMaker` 不自动重建索引；需要封闭流形结论时，先对实体外壳执行
+`BpxTpStorage::CreateSolid` 不自动重建索引；需要封闭流形结论时，先对实体外壳执行
 `Rebuild` 再查询（见 [BpxSolid.md](BpxSolid.md)）。

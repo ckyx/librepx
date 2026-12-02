@@ -2,6 +2,10 @@
 #include "BpxTpShell.h"
 
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpShell::BpxTpShell(BpxId id, BpxGraphToken graphToken)
     : BpxTpShape(BpxShapeType::Shell, id, BpxOrientation::Forward, graphToken)
@@ -69,3 +73,5 @@ bool BpxTpShell::IsEmpty() const noexcept
 {
     return m_Faces.empty();
 }
+}  // namespace BpxNsTopology
+

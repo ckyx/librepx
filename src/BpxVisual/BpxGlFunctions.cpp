@@ -3,8 +3,9 @@
  * @brief   入口点加载表的实现
  */
 #include "BpxGlFunctions.h"
+#include "BpxNs.h"
 
-namespace bpxgl
+namespace BpxNsVisual
 {
 
 namespace
@@ -90,5 +91,5 @@ bool GlFunctions::Load(void* (*getProcAddress)(const char*), std::string& error)
 }
 
 #undef BPXGL_LOAD
+}  // namespace BpxNsVisual
 
-}  // namespace bpxgl

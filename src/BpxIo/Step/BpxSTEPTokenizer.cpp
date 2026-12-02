@@ -6,6 +6,10 @@
 #include <cerrno>
 #include <cstdlib>
 #include <utility>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 BpxSTEPTokenizer::BpxSTEPTokenizer(std::string text)
     : m_Text(std::move(text))
@@ -312,3 +316,5 @@ std::vector<BpxSTEPToken> BpxSTEPTokenizer::Tokenize()
         }
     }
 }
+}  // namespace BpxNsIo
+

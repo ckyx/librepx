@@ -7,8 +7,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include "BpxNs.h"
 
-BpxLLIntersect2dResult BpxLLIntersect2dAlgo(
+namespace BpxNsAlgorithms
+{
+
+BpxLLIntersect2dResult BpxLLIntersect2dAlgo::Intersect(
     const BpxPoint2d& a0,
     const BpxPoint2d& a1,
     const BpxPoint2d& b0,
@@ -79,3 +83,5 @@ BpxLLIntersect2dResult BpxLLIntersect2dAlgo(
                               a0.V() + ay * parameterA);
     return result;
 }
+}  // namespace BpxNsAlgorithms
+

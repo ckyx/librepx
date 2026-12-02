@@ -12,8 +12,9 @@
 #define BPX_IO_BPX_FORMAT_H_INCLUDED
 
 #include <cstdint>
+#include "BpxNs.h"
 
-namespace BpxBPXFormat
+namespace BpxNsIo
 {
 
 /// 文件魔数，位于文件第 0 字节，固定 8 字节
@@ -136,6 +137,5 @@ inline bool IsKnownGeometryKind(GeometryKind kind) noexcept
     return false;
 }
 
-} // namespace BpxBPXFormat
-
+}  // namespace BpxNsIo
 #endif // BPX_IO_BPX_FORMAT_H_INCLUDED

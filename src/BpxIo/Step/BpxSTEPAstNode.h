@@ -10,6 +10,10 @@
 
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 enum class BpxSTEPValueKind
 {
@@ -113,4 +117,5 @@ private:
     std::vector<BpxSTEPValue> m_Values;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_ASTNODE_H_INCLUDED

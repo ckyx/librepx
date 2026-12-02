@@ -24,15 +24,24 @@
 ## 模块树与依赖方向
 
 ```
-src/Bpx/
-├── Foundation/    BpxCore、BpxRefCounted、BpxHandle、BpxResult
-├── Geometry/      BpxPoint3d、BpxVector3d、曲线、曲面（平面 + 高级曲面）
-├── Topology/      BpxTpShape / BpxTpVertex / … / BpxTpCompound（数据实体）
-├── Shape/         BpxShape + 八个类型化句柄、BpxTpGraph / BpxTpStorage / BpxTpIndex
-├── Modeling/      BpxMaker 基类 + 八个建模器 + BpxMakerUtil
-├── Mesh/          BpxIncrementalMesh（平面三角化）
-└── Algorithms/    求交、离散化、重建（占位）
+src/Bpx/                                      命名空间
+├── Foundation/    BpxCore、BpxRefCounted、BpxHandle、BpxResult、BpxNs   BpxNsFoundation
+├── Math/          BpxPoint2d、BpxPolygon2d、BpxMath（标量/向量工具）    BpxNsMath
+├── Geometry/      BpxPoint3d、BpxVector3d、曲线、曲面（平面 + 高级曲面）BpxNsGeometry
+├── Topology/      BpxTpShape / BpxTpVertex / … / BpxTpCompound          BpxNsTopology
+├── Shape/         BpxShape + 八个类型化句柄、BpxTpGraph / BpxTpStorage / BpxTpIndex  BpxNsShape
+├── Modeling/      BpxMakeShape 基类 + BpxMakeExtrusion + BpxMakeCompound  BpxNsModeling
+├── Mesh/          BpxIncrementalMesh、各网格器、BpxBandGridMesher       BpxNsMesh
+└── Algorithms/    求交、离散化、重建                                   BpxNsAlgorithms
+src/BpxIo/      BPX / STEP / STL 读写                                  BpxNsIo
+src/BpxVisual/  BpxViewer、BpxVShape、GL 封装                      BpxNsVisual
 ```
+
+一个模块一个命名空间，名字固定为 `BpxNs` + 模块名（见 `src/Bpx/Foundation/BpxNs.h`
+与 `doc/BpxNamespaces.md`）。**所有命名空间都是扁平顶层，不嵌套**：模块内部的实现细节
+另占顶层 `BpxNsMeshDetail`，不存在 `BpxNsMesh::detail` 这种两级名字。
+模块内部互相引用不必写前缀，库外调用方写全限定名：
+`BpxNsMesh::BpxBandGridMesher`、`BpxNsGeometry::BpxPoint3d`。
 
 依赖方向：`Foundation → Geometry → Topology → Shape → Modeling`。`Mesh` 依赖
 `Topology`/`Geometry`；`BpxVisual` 与 `BpxIo` 是 `src/` 下与 `Bpx` 并列的兄弟库，
@@ -51,7 +60,7 @@ src/Bpx/
 
 没有额外的“零件/形状表示”包装层：`BpxVertex` 是句柄，数据实体是
 `BpxTpVertex`。方法、成员与变量不带 `Bpx` 前缀（`CreateVertex`、`FindEdge`、
-`m_NextVertexId`）。
+`m_NextVertexId`）。命名空间只按模块分，不按类分：`BpxNsTopology::BpxTpFace`。
 
 ## 所有权模型
 
@@ -68,23 +77,20 @@ src/Bpx/
 
 ## 建模器
 
-`src/Bpx/Modeling` 一类一文件，均派生 `BpxMaker`：
+src/Bpx/Modeling 只有三个类：基类 BpxMakeShape、拉伸 BpxMakeExtrusion、复合体 BpxMakeCompound。
 
-| 类 | 构造参数 |
-| --- | --- |
-| `BpxVertexMaker` | `(point)` |
-| `BpxEdgeMaker` | `(start, end)`、`(curve, first, last)`、`(startVertexShape, endVertexShape, curve, first, last)` |
-| `BpxCoEdgeMaker` | `(start, end, reversed)`、`(edgeShape, orientation = Forward)` |
-| `BpxWireMaker` | `(points, closed = false)`、`(edges, closed = false)` |
-| `BpxFaceMaker` | `(outerPoints, innerPointLoops = {})`、`(surfaceHandle, outerWireShape, innerWireShapes = {})` |
-| `BpxShellMaker` | `(facePointLoops)`、`(faceShapes, closed = false)` |
-| `BpxSolidMaker` | `(facePointLoops)`、`(outerShellShape, innerShellShapes = {})` |
-| `BpxCompoundMaker` | `(shapes)`（允许跨图，拥有句柄） |
+| 类 | 产物 | 构造参数 |
+| --- | --- | --- |
+| BpxMakeExtrusion | BpxResult&lt;BpxSolid&gt; | (profile, direction, height)、(profile, displacement) |
+| BpxMakeCompound | BpxResult&lt;BpxCompound&gt; | (shapes)（允许跨图，拥有句柄） |
 
-`BpxMaker` 提供 `Shape()`（`BpxShape` 副本）与泛型 `Make()`（`BpxResult<BpxShape>`）；
-每个具体 Maker 另有类型化 `Make()`（如 `BpxResult<BpxVertex>`、`BpxResult<BpxSolid>`），
-类型不符时返回 `InvalidTopology`。点列重载会自建曲线/平面并做容差校验；BREP 重载复用已有形状的句柄（曲线会 `Clone()`），
-适合跨图组合。详见 [doc/BpxMakers.md](doc/BpxMakers.md)。
+BpxMakeShape 提供 Shape()（BpxShape 副本）与泛型 Make()（BpxResult<BpxShape>），
+派生类各自内联类型化 Make()。
+
+中间的顶点/边/线框/面/壳/体不再各写一个 Maker：直接用 BpxTpStorage::CreateVertex /
+CreateEdge / CreateCoEdge / CreateWire / CreateFace / CreateShell / CreateSolid 现场装配，
+外层包 BpxShape。测试里需要一步到位的点列装配时用 Tests/TestShapes.h 的同名夹具。
+详见 [doc/BpxMakeShape.md](doc/BpxMakeShape.md)。
 
 ## 几何
 
@@ -106,12 +112,11 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 
 ## 可视化
 
-`BpxVisualShape(BpxShape shape, int segmentsPerEdge = 16, double linearDeflection = 0.1)`
-一次性收集折线、端点与三角网格。平面面（`BpxPlaneSurface`）继续走原有的**带线框裁剪**
-三角化；非平面面先通过 `BpxSurface3d::Project` 把外环/内环投影到参数域做格子级裁剪，
-逐顶点使用 `surface.Normal`。若投影失败、多边形退化或裁剪后没有格子命中，则退回整张
-参数 patch（投影失败或不收敛时走这条 fallback）。详见
-[doc/BpxVisualShape.md](doc/BpxVisualShape.md) 与 [doc/BpxMesh.md](doc/BpxMesh.md)。
+`BpxVShape(BpxShape shape, int segmentsPerEdge = 16, double linearDeflection = 0.1)`
+一次性烘好折线、端点与三角网格。三角化全部交给 Mesh 层（`BpxIncrementalMesh` 按面类型
+选择网格器：平面方格、曲面参数域、带孔裁剪），再把 `BpxMesh` 经 `BpxMeshToGl` 转成
+`BpxGlMesh`；面的显示线框直接取三角网格的边界边，与着色面严丝合缝。详见
+[doc/BpxVShape.md](doc/BpxVShape.md) 与 [doc/BpxMesh.md](doc/BpxMesh.md)。
 
 `Tests/test_Main.cpp` 是端到端示例，按 Vertex → Edge → Wire → Face → Shell → Solid
 自底向上装配一个立方体并上屏；设置 `LIBREPX_RUN_WINDOW_TESTS=1` 后窗口类用例才会
@@ -155,7 +160,7 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 
 | 类型 | 内容 |
 | --- | --- |
-| [BpxMakers](doc/BpxMakers.md) | 八个建模器：点列与 BREP 两种构造路径 |
+| [BpxMakeShape](doc/BpxMakeShape.md) | BpxMakeShape 基类、BpxMakeExtrusion、BpxMakeCompound |
 
 ### 交换 `src/BpxIo`
 
@@ -171,9 +176,9 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 | [BpxGlContext](doc/BpxGlContext.md) | 窗口与 3.3 core 上下文，PIMPL 隔离 GLFW |
 | [BpxShaderProgram](doc/BpxShaderProgram.md) | GLSL 编译链接与 uniform 名称缓存 |
 | [BpxMat4](doc/BpxMat4.md) | 列主序矩阵与向量工具，透视投影、观察矩阵 |
-| [BpxVisualShape](doc/BpxVisualShape.md) | 任意形状一次收集折线、端点与三角网格 |
+| [BpxVShape](doc/BpxVShape.md) | 任意形状一次收集折线、端点与三角网格 |
 | [BpxMesh](doc/BpxMesh.md) | 面/壳/实体三角化成三角汤（平面裁剪 + 曲面参数采样） |
-| [BpxViewer](doc/BpxViewer.md) | 查看器，`Display(BpxVisualShape)` 与轨道相机 |
+| [BpxViewer](doc/BpxViewer.md) | 查看器，`Display(BpxVShape)` 与轨道相机 |
 
 ### 工程说明
 
@@ -272,11 +277,11 @@ src/
 │   ├── Geometry/             点/向量、曲线、平面 + 六种高级曲面
 │   ├── Topology/             BpxTpShape 及其派生数据实体
 │   ├── Shape/                BpxShape、八个类型化句柄、BpxTpGraph/Storage/Index
-│   ├── Modeling/             BpxMaker 基类与八个建模器
+│   ├── Modeling/             BpxMakeShape 基类、BpxMakeExtrusion、BpxMakeCompound
 │   ├── Mesh/                 BpxIncrementalMesh（平面三角化）
 │   └── Algorithms/           求交、离散化、重建（占位）
 ├── BpxIo/                    单库 bpx.io
-└── BpxVisual/                单库 bpx.visual（BpxVisualShape、BpxMesh、BpxViewer）
+└── BpxVisual/                单库 bpx.visual（BpxVShape、BpxMesh、BpxViewer）
 Tests/                        GoogleTest 用例与 CTest 集成
 doc/                          按类型逐个一份的详细文档
 out-refactor/                 当前 build-refactor 的产物落地目录（已 gitignore）
@@ -286,8 +291,8 @@ out-refactor/                 当前 build-refactor 的产物落地目录（已 
 
 ## 测试基线
 
-**23 个测试源文件、284 条 CTest 记录（283 个 gtest 用例 + 1 条端到端示例 `test_Main`），
-当前 `build-refactor` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
+**47 个测试源文件、464 条 CTest 记录（463 个 gtest 用例 + 1 条端到端示例 `test_Main`），
+当前 `build` 的 Debug 配置 100% 通过；其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 窗口用例需要真实 GL 上下文，用环境变量显式开启：
 

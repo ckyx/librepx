@@ -7,6 +7,10 @@
 #define BPX_IO_STEP_SCHEMA_H_INCLUDED
 
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPSchema
 {
@@ -17,4 +21,5 @@ public:
     static std::string DefaultSchema();
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_SCHEMA_H_INCLUDED

@@ -39,6 +39,10 @@
 #include <cstddef>
 #include <memory>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxBezier3d : public BpxCurve3d
 {
@@ -82,4 +86,5 @@ private:
     std::vector<BpxPoint3d> m_ControlPoints;   ///< 控制点，顺序即走向
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_BEZIER3D_H_INCLUDED

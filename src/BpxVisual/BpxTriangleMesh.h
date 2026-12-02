@@ -7,8 +7,9 @@
  *   把几何离散成 GL 可直接 DrawArrays(GL_TRIANGLES) 的三角汤：每 3 个 float
  *   一个顶点坐标，每 3 个顶点一个三角形；法向与顶点一一对应，逐顶点给出。
  *
- *   独立的头文件是为了让三角化的生产者（BpxDisplayTessellator）与打包者
- *   （BpxMeshBuilder）共用同一份数据结构，而不必互相包含头文件。
+ *   独立的头文件是为了让三角化的生产者（`BpxIncrementalMesh`，显示与 STL
+ *   共用）与打包者（`BpxMeshBuilder`）共用同一份数据结构，而不必互相包含
+ *   头文件。
  *
  * @par 单位
  *   沿用库内约定，全部为毫米。
@@ -20,6 +21,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 /// 一帧实心渲染需要的 CPU 侧数据：三角汤 + 逐顶点法向
 struct BpxTriangleMesh
@@ -43,4 +48,5 @@ struct BpxTriangleMesh
     float Radius() const noexcept;
 };
 
+}  // namespace BpxNsVisual
 #endif  // BPX_GLVIEWER_TRIANGLE_MESH_H_INCLUDED

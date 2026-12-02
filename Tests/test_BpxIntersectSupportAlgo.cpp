@@ -14,6 +14,20 @@
  *   切触点，验证 `Tangential` 判据。
  */
 #include "BpxCylinderSurface.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxHandle.h"
 #include "BpxMath.h"
 #include "BpxIntersectResidualAlgo.h"
@@ -42,7 +56,7 @@ BpxVector3d CentralDifference(const BpxSurface3d& surface,
                                    : surface.Value(u, v + step);
     const BpxPoint3d minus = alongU ? surface.Value(u - step, v)
                                     : surface.Value(u, v - step);
-    return BpxMath::VectorBetween(minus, plus) * (1.0 / (2.0 * step));
+    return BpxNsMath::VectorBetween(minus, plus) * (1.0 / (2.0 * step));
 }
 
 double Length(const BpxVector3d& vector) { return vector.Length(); }
@@ -59,7 +73,7 @@ TEST(SurfaceDerivativeAlgo, SD01PlaneIsExact)
     const BpxPlaneSurface plane(BpxPoint3d(0.0, 0.0, 0.0), uDir, vDir);
 
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(plane, 3.5, -2.0);
+        BpxSurfaceDerivativeAlgo::Evaluate(plane, 3.5, -2.0);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_TRUE(derivative.Analytic);
@@ -78,15 +92,15 @@ TEST(SurfaceDerivativeAlgo, SD02CylinderMatchesGeometry)
     const double u = 0.7;
     const double v = 12.0;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(cylinder, u, v);
+        BpxSurfaceDerivativeAlgo::Evaluate(cylinder, u, v);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_TRUE(derivative.Analytic);
 
     // 结构性质：|Du| = r，Du ⊥ 轴向，Dv = 轴向
     EXPECT_NEAR(Length(derivative.Du), 2.0, 1e-12);
-    EXPECT_NEAR(BpxMath::Dot(derivative.Du, cylinder.AxisDirection()), 0.0, 1e-12);
-    EXPECT_NEAR(BpxMath::Dot(derivative.Dv, cylinder.AxisDirection()), 1.0, 1e-12);
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.Du, cylinder.AxisDirection()), 0.0, 1e-12);
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.Dv, cylinder.AxisDirection()), 1.0, 1e-12);
 
     // 与中心差分对拍
     const BpxVector3d referenceU =
@@ -94,8 +108,8 @@ TEST(SurfaceDerivativeAlgo, SD02CylinderMatchesGeometry)
     const BpxVector3d referenceV =
         CentralDifference(cylinder, u, v, false, 1e-6);
 
-    EXPECT_NEAR(Length(BpxMath::Add(derivative.Du, referenceU * -1.0)), 0.0, 1e-6);
-    EXPECT_NEAR(Length(BpxMath::Add(derivative.Dv, referenceV * -1.0)), 0.0, 1e-6);
+    EXPECT_NEAR(Length(BpxNsMath::Add(derivative.Du, referenceU * -1.0)), 0.0, 1e-6);
+    EXPECT_NEAR(Length(BpxNsMath::Add(derivative.Dv, referenceV * -1.0)), 0.0, 1e-6);
 }
 
 TEST(SurfaceDerivativeAlgo, SD03SphereIsOrthogonalToNormal)
@@ -105,7 +119,7 @@ TEST(SurfaceDerivativeAlgo, SD03SphereIsOrthogonalToNormal)
     const double u = 2.1;
     const double v = 1.2;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(sphere, u, v);
+        BpxSurfaceDerivativeAlgo::Evaluate(sphere, u, v);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_TRUE(derivative.Analytic);
@@ -113,12 +127,12 @@ TEST(SurfaceDerivativeAlgo, SD03SphereIsOrthogonalToNormal)
     const BpxVector3d normal =
         sphere.Normal(u, v).Normalized();
 
-    EXPECT_NEAR(BpxMath::Dot(derivative.Du.Normalized(), normal), 0.0, 1e-12);
-    EXPECT_NEAR(BpxMath::Dot(derivative.Dv.Normalized(), normal), 0.0, 1e-12);
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.Du.Normalized(), normal), 0.0, 1e-12);
+    EXPECT_NEAR(BpxNsMath::Dot(derivative.Dv.Normalized(), normal), 0.0, 1e-12);
 
     const BpxVector3d referenceU =
         CentralDifference(sphere, u, v, true, 1e-6);
-    EXPECT_NEAR(Length(BpxMath::Add(derivative.Du, referenceU * -1.0)), 0.0, 1e-6);
+    EXPECT_NEAR(Length(BpxNsMath::Add(derivative.Du, referenceU * -1.0)), 0.0, 1e-6);
 }
 
 TEST(SurfaceDerivativeAlgo, SD04TorusRadialScale)
@@ -131,7 +145,7 @@ TEST(SurfaceDerivativeAlgo, SD04TorusRadialScale)
     // v = 0 处 ρ = R + r = 6，|Du| 应正好是 6
     const double u = 0.3;
     const BpxSurfaceDerivative derivative =
-        BpxSurfaceDerivativeAlgo(torus, u, 0.0);
+        BpxSurfaceDerivativeAlgo::Evaluate(torus, u, 0.0);
 
     ASSERT_TRUE(derivative.Valid);
     EXPECT_TRUE(derivative.Analytic);
@@ -139,7 +153,7 @@ TEST(SurfaceDerivativeAlgo, SD04TorusRadialScale)
 
     // v = π/2 处 ρ = R = 5，Dv 应正好是 r = 1
     const BpxSurfaceDerivative meridian =
-        BpxSurfaceDerivativeAlgo(torus, u, 0.5 * kPi);
+        BpxSurfaceDerivativeAlgo::Evaluate(torus, u, 0.5 * kPi);
     ASSERT_TRUE(meridian.Valid);
     EXPECT_NEAR(Length(meridian.Dv), 1.0, 1e-12);
 
@@ -147,9 +161,9 @@ TEST(SurfaceDerivativeAlgo, SD04TorusRadialScale)
     const BpxVector3d normal =
         torus.Normal(u, 0.4).Normalized();
     const BpxSurfaceDerivative check =
-        BpxSurfaceDerivativeAlgo(torus, u, 0.4);
-    EXPECT_NEAR(BpxMath::Dot(check.Du.Normalized(), normal), 0.0, 1e-12);
-    EXPECT_NEAR(BpxMath::Dot(check.Dv.Normalized(), normal), 0.0, 1e-12);
+        BpxSurfaceDerivativeAlgo::Evaluate(torus, u, 0.4);
+    EXPECT_NEAR(BpxNsMath::Dot(check.Du.Normalized(), normal), 0.0, 1e-12);
+    EXPECT_NEAR(BpxNsMath::Dot(check.Dv.Normalized(), normal), 0.0, 1e-12);
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +175,7 @@ TEST(SurfacePatchBoxAlgo, SP01PatchFromDomainCarriesFlags)
     BpxHandle<BpxSurface3d> cylinder = BpxMakeHandle<BpxCylinderSurface>(
         BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(0.0, 0.0, 1.0), 3.0);
 
-    const BpxSurfacePatch patch = BpxSurfacePatchFromDomainAlgo(cylinder);
+    const BpxSurfacePatch patch = BpxIntersectSupportAlgo::PatchFromDomain(cylinder);
 
     ASSERT_TRUE(patch.Valid());
     EXPECT_TRUE(patch.PeriodicU);
@@ -174,13 +188,13 @@ TEST(SurfacePatchBoxAlgo, SP02NullAndDegeneratePatchesAreInvalid)
 {
     const BpxSurfacePatch empty;
     EXPECT_FALSE(empty.Valid());
-    EXPECT_FALSE(BpxSurfacePatchBoxAlgo(empty).Valid);
+    EXPECT_FALSE(BpxIntersectSupportAlgo::PatchBox(empty).Valid);
 
     BpxHandle<BpxSurface3d> plane = BpxMakeHandle<BpxPlaneSurface>(
         BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(1.0, 0.0, 0.0),
         BpxVector3d(0.0, 1.0, 0.0));
 
-    BpxSurfacePatch collapsed = BpxSurfacePatchFromDomainAlgo(plane);
+    BpxSurfacePatch collapsed = BpxIntersectSupportAlgo::PatchFromDomain(plane);
     collapsed.VMax = collapsed.VMin;
     EXPECT_FALSE(collapsed.Valid());
 }
@@ -190,12 +204,12 @@ TEST(SurfacePatchBoxAlgo, SP03PatchBoxUsesExplicitVRange)
     BpxHandle<BpxSurface3d> cylinder = BpxMakeHandle<BpxCylinderSurface>(
         BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(0.0, 0.0, 1.0), 3.0);
 
-    BpxSurfacePatch patch = BpxSurfacePatchFromDomainAlgo(cylinder);
+    BpxSurfacePatch patch = BpxIntersectSupportAlgo::PatchFromDomain(cylinder);
     // 圆柱的 v 名义域是占位的 [0,1]，显式改成 -30..30 才能覆盖真实高度
     patch.VMin = -30.0;
     patch.VMax = 30.0;
 
-    const BpxSurfacePatchBox box = BpxSurfacePatchBoxAlgo(patch, 9);
+    const BpxSurfacePatchBox box = BpxIntersectSupportAlgo::PatchBox(patch, 9);
 
     ASSERT_TRUE(box.Valid);
     EXPECT_LE(box.Min.Z(), -30.0);
@@ -209,10 +223,10 @@ TEST(SurfacePatchBoxAlgo, SP04TorusPatchBoxReachesOuterRadius)
     BpxHandle<BpxSurface3d> torus = BpxMakeHandle<BpxTorusSurface>(
         BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(0.0, 0.0, 1.0), 5.0, 1.0);
 
-    const BpxSurfacePatch patch = BpxSurfacePatchFromDomainAlgo(torus);
+    const BpxSurfacePatch patch = BpxIntersectSupportAlgo::PatchFromDomain(torus);
     ASSERT_TRUE(patch.Valid());
 
-    const BpxSurfacePatchBox box = BpxSurfacePatchBoxAlgo(patch, 9);
+    const BpxSurfacePatchBox box = BpxIntersectSupportAlgo::PatchBox(patch, 9);
 
     ASSERT_TRUE(box.Valid);
     // 外圈 ±(R+r) = ±6，外扩后只会更大
@@ -236,7 +250,7 @@ TEST(IntersectResidualAlgo, RS01PerpendicularPlanesAreTransversal)
                                   BpxVector3d(0.0, 0.0, 1.0));
 
     const BpxIntersectResidual residual =
-        BpxIntersectResidualAlgo(planeXY, planeXZ, BpxPoint3d(0.7, 0.0, 0.0));
+        BpxIntersectResidualAlgo::Evaluate(planeXY, planeXZ, BpxPoint3d(0.7, 0.0, 0.0));
 
     ASSERT_TRUE(residual.Valid);
     EXPECT_TRUE(residual.OnBoth(BpxDefaultTolerance()));
@@ -256,7 +270,7 @@ TEST(IntersectResidualAlgo, RS02OffSurfaceDistanceIsMeasured)
                                       2.0);
 
     const BpxIntersectResidual residual =
-        BpxIntersectResidualAlgo(planeXY, cylinder,
+        BpxIntersectResidualAlgo::Evaluate(planeXY, cylinder,
                                  BpxPoint3d(1.0, 0.0, 0.5));
 
     ASSERT_TRUE(residual.Valid);
@@ -279,7 +293,7 @@ TEST(IntersectResidualAlgo, RS03CylinderPlaneTangencyIsFlagged)
     tolerance.linear = 1e-6;
     tolerance.angular = 1e-6;
     const BpxIntersectResidual residual =
-        BpxIntersectResidualAlgo(cylinder, tangentPlane,
+        BpxIntersectResidualAlgo::Evaluate(cylinder, tangentPlane,
                                  BpxPoint3d(0.0, 2.0, 0.0), tolerance);
 
     ASSERT_TRUE(residual.Valid);

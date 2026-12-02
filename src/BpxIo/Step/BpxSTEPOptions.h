@@ -7,6 +7,10 @@
 #define BPX_IO_STEP_OPTIONS_H_INCLUDED
 
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 struct BpxSTEPReaderOptions
 {
@@ -34,4 +38,5 @@ struct BpxSTEPWriterOptions
     bool WriteProductStructure = true;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_OPTIONS_H_INCLUDED

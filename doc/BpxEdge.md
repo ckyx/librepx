@@ -3,7 +3,7 @@
 - 类型化句柄 `src/Bpx/Shape/BpxEdge.h`
 - 数据实体 `src/Bpx/Topology/BpxTpEdge.h` / `.cpp`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxEdge.cpp`、`Tests/test_BpxMakers.cpp`
+- 测试 `Tests/test_BpxEdge.cpp`（构造走 `BpxTpStorage::CreateEdge` / `BpxTpStorage::CreateEdge` / `BpxTpStorage::CreateEdge`）
 
 ## 两层类型
 
@@ -46,8 +46,8 @@
 
 ## 创建方式
 
-- 点列：`BpxEdgeMaker(start, end)`、`BpxEdgeMaker(curve, first, last)`（曲线 `Clone()`）。
-- BREP：`BpxEdgeMaker(startVertexShape, endVertexShape, curve, first, last)`，复用已有
+- 点列：`BpxTpStorage::CreateEdge(start, end)`、`BpxTpStorage::CreateEdge(curve, first, last)`（曲线 `Clone()`）。
+- BREP：`BpxTpStorage::CreateEdge(startVertexShape, endVertexShape, curve, first, last)`，复用已有
   顶点句柄，可跨图。这是把多条边连成线框所必需的构造路径。
 - 内部：`BpxTpStorage::CreateEdge(...)` 的句柄/引用重载（见 [BpxTpStorage.md](BpxTpStorage.md)）。
 
@@ -61,7 +61,7 @@
 
 ```cpp
 BpxLine3d line(BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(10.0, 0.0, 0.0));
-BpxEdgeMaker maker(line, 0.0, 1.0);
+BpxTpStorage::CreateEdge maker(line, 0.0, 1.0);
 BpxResult<BpxShape> result = maker.Make();
 
 if (result.IsOk())
@@ -75,7 +75,7 @@ if (result.IsOk())
 
 ```cpp
 BpxLine3d line(BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(10.0, 0.0, 0.0));
-BpxVertexMaker a(BpxPoint3d(0.0, 0.0, 0.0));
-BpxVertexMaker b(BpxPoint3d(10.0, 0.0, 0.0));
-BpxEdgeMaker connected(a.Shape(), b.Shape(), line, 0.0, 1.0);
+BpxTpStorage::CreateVertex a(BpxPoint3d(0.0, 0.0, 0.0));
+BpxTpStorage::CreateVertex b(BpxPoint3d(10.0, 0.0, 0.0));
+BpxTpStorage::CreateEdge connected(a.Shape(), b.Shape(), line, 0.0, 1.0);
 ```

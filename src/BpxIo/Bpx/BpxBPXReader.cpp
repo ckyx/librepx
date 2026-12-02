@@ -43,6 +43,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -65,8 +69,8 @@ struct SectionRange
 struct GeomRecord
 {
     FileId Id = 0;
-    BpxBPXFormat::GeometryKind Kind =
-        BpxBPXFormat::GeometryKind::Line;
+    BpxNsIo::GeometryKind Kind =
+        BpxNsIo::GeometryKind::Line;
     std::vector<std::uint8_t> Payload;
 };
 
@@ -99,8 +103,8 @@ struct CoEdgeRecord
     BpxOrientation Orientation = BpxOrientation::Forward;
     FileId Edge = 0;
 
-    BpxBPXFormat::PCurveKind PCurveKind =
-        BpxBPXFormat::PCurveKind::None;
+    BpxNsIo::PCurveKind PCurveKind =
+        BpxNsIo::PCurveKind::None;
     double PCurveValues[4] = {0.0, 0.0, 0.0, 0.0};
     bool PCurveClockwise = false;
 
@@ -559,7 +563,7 @@ public:
 private:
     void ReadHeader()
     {
-        if (m_Bytes.size() < BpxBPXFormat::kHeaderBaseSize)
+        if (m_Bytes.size() < BpxNsIo::kHeaderBaseSize)
         {
             throw BpxBPXReadError{
                 BpxStatus::InvalidInput, 0, "file is shorter than BPX header"};
@@ -567,7 +571,7 @@ private:
 
         if (std::memcmp(
                 m_Bytes.data(),
-                BpxBPXFormat::kMagic,
+                BpxNsIo::kMagic,
                 8) != 0)
         {
             throw BpxBPXReadError{
@@ -579,8 +583,8 @@ private:
 
         const std::uint32_t version =
             ReadU32(reader, 8, "format version");
-        if (version < BpxBPXFormat::kMinimumReadableVersion ||
-            version > BpxBPXFormat::kVersion)
+        if (version < BpxNsIo::kMinimumReadableVersion ||
+            version > BpxNsIo::kVersion)
         {
             throw BpxBPXReadError{
                 BpxStatus::Unsupported,
@@ -591,7 +595,7 @@ private:
         m_Version = version;
 
         const std::uint32_t flags =
-            ReadU32(reader, 12, "header flags");        if ((flags & BpxBPXFormat::kFlagLittleEndian) == 0u)
+            ReadU32(reader, 12, "header flags");        if ((flags & BpxNsIo::kFlagLittleEndian) == 0u)
         {
             throw BpxBPXReadError{
                 BpxStatus::Unsupported,
@@ -618,20 +622,20 @@ private:
         }
 
         if (sectionCount > 64u ||
-            headerSize < BpxBPXFormat::kHeaderBaseSize ||
+            headerSize < BpxNsIo::kHeaderBaseSize ||
             headerSize > m_Bytes.size() ||
             static_cast<std::uint64_t>(headerSize) <
-                static_cast<std::uint64_t>(BpxBPXFormat::kHeaderBaseSize) +
+                static_cast<std::uint64_t>(BpxNsIo::kHeaderBaseSize) +
                     static_cast<std::uint64_t>(sectionCount) *
-                        BpxBPXFormat::kSectionEntrySize)
+                        BpxNsIo::kSectionEntrySize)
         {
             throw BpxBPXReadError{
                 BpxStatus::InvalidInput, 16, "invalid header/directory size"};
         }
 
         BpxBPXByteReader directory(
-            m_Bytes.data() + BpxBPXFormat::kHeaderBaseSize,
-            m_Bytes.size() - BpxBPXFormat::kHeaderBaseSize);
+            m_Bytes.data() + BpxNsIo::kHeaderBaseSize,
+            m_Bytes.size() - BpxNsIo::kHeaderBaseSize);
 
         for (std::uint32_t i = 0; i < sectionCount; ++i)
         {
@@ -655,7 +659,7 @@ private:
             }
 
             const auto section =
-                static_cast<BpxBPXFormat::Section>(kind);
+                static_cast<BpxNsIo::Section>(kind);
             if (m_Sections.find(section) != m_Sections.end())
             {
                 throw BpxBPXReadError{
@@ -691,7 +695,7 @@ private:
         }
 
         if (m_Options.ValidateChecksum &&
-            (flags & BpxBPXFormat::kFlagChecksum) != 0u)
+            (flags & BpxNsIo::kFlagChecksum) != 0u)
         {
             const std::uint64_t actual = Fnv1a64(
                 m_Bytes.data() + headerSize,
@@ -704,19 +708,19 @@ private:
             }
         }
 
-        RequireSection(BpxBPXFormat::Section::Geometry);
-        RequireSection(BpxBPXFormat::Section::Vertex);
-        RequireSection(BpxBPXFormat::Section::Edge);
-        RequireSection(BpxBPXFormat::Section::CoEdge);
-        RequireSection(BpxBPXFormat::Section::Wire);
-        RequireSection(BpxBPXFormat::Section::Face);
-        RequireSection(BpxBPXFormat::Section::Shell);
-        RequireSection(BpxBPXFormat::Section::Solid);
-        RequireSection(BpxBPXFormat::Section::Compound);
-        RequireSection(BpxBPXFormat::Section::Roots);
+        RequireSection(BpxNsIo::Section::Geometry);
+        RequireSection(BpxNsIo::Section::Vertex);
+        RequireSection(BpxNsIo::Section::Edge);
+        RequireSection(BpxNsIo::Section::CoEdge);
+        RequireSection(BpxNsIo::Section::Wire);
+        RequireSection(BpxNsIo::Section::Face);
+        RequireSection(BpxNsIo::Section::Shell);
+        RequireSection(BpxNsIo::Section::Solid);
+        RequireSection(BpxNsIo::Section::Compound);
+        RequireSection(BpxNsIo::Section::Roots);
     }
 
-    void RequireSection(BpxBPXFormat::Section section) const
+    void RequireSection(BpxNsIo::Section section) const
     {
         if (m_Sections.find(section) == m_Sections.end())
         {
@@ -724,12 +728,12 @@ private:
                 BpxStatus::InvalidInput,
                 0,
                 std::string("missing section: ") +
-                    BpxBPXFormat::SectionName(section)};
+                    BpxNsIo::SectionName(section)};
         }
     }
 
     BpxBPXByteReader OpenSection(
-        BpxBPXFormat::Section section,
+        BpxNsIo::Section section,
         std::uint32_t& count,
         std::size_t& offset)
     {
@@ -739,7 +743,7 @@ private:
             throw BpxBPXReadError{
                 BpxStatus::InvalidInput, 0,
                 std::string("missing section: ") +
-                    BpxBPXFormat::SectionName(section)};
+                    BpxNsIo::SectionName(section)};
         }
 
         offset = found->second.Offset;
@@ -808,7 +812,7 @@ private:
 
     void ReadMeta()
     {
-        const auto found = m_Sections.find(BpxBPXFormat::Section::Meta);
+        const auto found = m_Sections.find(BpxNsIo::Section::Meta);
         if (found == m_Sections.end())
         {
             return;
@@ -817,7 +821,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Meta, count, offset);
+            BpxNsIo::Section::Meta, count, offset);
 
         for (std::uint32_t i = 0; i < count; ++i)
         {
@@ -836,7 +840,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Geometry, count, offset);
+            BpxNsIo::Section::Geometry, count, offset);
 
         m_Geometry.reserve(count);
 
@@ -850,8 +854,8 @@ private:
                 ReadU32(reader, offset, "geometry payload length");
 
             record.Kind =
-                static_cast<BpxBPXFormat::GeometryKind>(kindValue);
-            if (!BpxBPXFormat::IsKnownGeometryKind(record.Kind))
+                static_cast<BpxNsIo::GeometryKind>(kindValue);
+            if (!BpxNsIo::IsKnownGeometryKind(record.Kind))
             {
                 throw BpxBPXReadError{
                     BpxStatus::Unsupported, offset,
@@ -893,7 +897,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Vertex, count, offset);
+            BpxNsIo::Section::Vertex, count, offset);
 
         std::vector<VertexRecord> records;
         records.reserve(count);
@@ -921,7 +925,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Edge, count, offset);
+            BpxNsIo::Section::Edge, count, offset);
 
         std::vector<EdgeRecord> records;
         records.reserve(count);
@@ -960,7 +964,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::CoEdge, count, offset);
+            BpxNsIo::Section::CoEdge, count, offset);
 
         std::vector<CoEdgeRecord> records;
         records.reserve(count);
@@ -983,9 +987,9 @@ private:
                 const std::uint8_t kindValue =
                     ReadU8(reader, offset, "coedge pcurve kind");
                 record.PCurveKind =
-                    static_cast<BpxBPXFormat::PCurveKind>(kindValue);
+                    static_cast<BpxNsIo::PCurveKind>(kindValue);
 
-                if (!BpxBPXFormat::IsKnownPCurveKind(record.PCurveKind))
+                if (!BpxNsIo::IsKnownPCurveKind(record.PCurveKind))
                 {
                     throw BpxBPXReadError{
                         BpxStatus::Unsupported, offset,
@@ -995,16 +999,16 @@ private:
                 std::size_t valueCount = 0;
                 switch (record.PCurveKind)
                 {
-                case BpxBPXFormat::PCurveKind::None:
+                case BpxNsIo::PCurveKind::None:
                     valueCount = 0;
                     break;
-                case BpxBPXFormat::PCurveKind::Line:
+                case BpxNsIo::PCurveKind::Line:
                     valueCount = 4;
                     break;
-                case BpxBPXFormat::PCurveKind::Circle:
+                case BpxNsIo::PCurveKind::Circle:
                     valueCount = (m_Version >= 4u) ? 4u : 3u;
                     break;
-                case BpxBPXFormat::PCurveKind::Nurbs:
+                case BpxNsIo::PCurveKind::Nurbs:
                     valueCount = 0;
                     break;
                 }
@@ -1016,7 +1020,7 @@ private:
                 }
 
                 if (record.PCurveKind ==
-                        BpxBPXFormat::PCurveKind::Circle &&
+                        BpxNsIo::PCurveKind::Circle &&
                     m_Version >= 4u)
                 {
                     record.PCurveClockwise =
@@ -1025,7 +1029,7 @@ private:
                 }
 
                 if (record.PCurveKind ==
-                    BpxBPXFormat::PCurveKind::Nurbs)
+                    BpxNsIo::PCurveKind::Nurbs)
                 {
                     if (m_Version < 5u)
                     {
@@ -1083,7 +1087,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Wire, count, offset);
+            BpxNsIo::Section::Wire, count, offset);
 
         std::vector<WireRecord> records;
         records.reserve(count);
@@ -1122,7 +1126,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Face, count, offset);
+            BpxNsIo::Section::Face, count, offset);
 
         std::vector<FaceRecord> records;
         records.reserve(count);
@@ -1165,7 +1169,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Shell, count, offset);
+            BpxNsIo::Section::Shell, count, offset);
 
         std::vector<ShellRecord> records;
         records.reserve(count);
@@ -1204,7 +1208,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Solid, count, offset);
+            BpxNsIo::Section::Solid, count, offset);
 
         std::vector<SolidRecord> records;
         records.reserve(count);
@@ -1245,7 +1249,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Compound, count, offset);
+            BpxNsIo::Section::Compound, count, offset);
 
         std::vector<CompoundRecord> records;
         records.reserve(count);
@@ -1288,7 +1292,7 @@ private:
         std::uint32_t count = 0;
         std::size_t offset = 0;
         BpxBPXByteReader reader = OpenSection(
-            BpxBPXFormat::Section::Roots, count, offset);
+            BpxNsIo::Section::Roots, count, offset);
 
         if (count != 1u)
         {
@@ -1310,23 +1314,23 @@ private:
     {
         switch (record.PCurveKind)
         {
-        case BpxBPXFormat::PCurveKind::None:
+        case BpxNsIo::PCurveKind::None:
             return {};
 
-        case BpxBPXFormat::PCurveKind::Line:
+        case BpxNsIo::PCurveKind::Line:
             return BpxMakeHandle<BpxLine2d>(
                 BpxPoint2d(record.PCurveValues[0], record.PCurveValues[1]),
                 record.PCurveValues[2],
                 record.PCurveValues[3]);
 
-        case BpxBPXFormat::PCurveKind::Circle:
+        case BpxNsIo::PCurveKind::Circle:
             return BpxMakeHandle<BpxCircle2d>(
                 BpxPoint2d(record.PCurveValues[0], record.PCurveValues[1]),
                 record.PCurveValues[2],
                 record.PCurveValues[3],
                 record.PCurveClockwise);
 
-        case BpxBPXFormat::PCurveKind::Nurbs:
+        case BpxNsIo::PCurveKind::Nurbs:
         {
             std::vector<BpxPoint2d> points;
             points.reserve(record.NurbsControlPointCount);
@@ -1367,7 +1371,7 @@ private:
 
         switch (record.Kind)
         {
-        case BpxBPXFormat::GeometryKind::Line:
+        case BpxNsIo::GeometryKind::Line:
         {
             const BpxPoint3d origin =
                 ReadPoint(reader, 0, "line origin");
@@ -1377,7 +1381,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::Circle:
+        case BpxNsIo::GeometryKind::Circle:
         {
             const BpxPoint3d center =
                 ReadPoint(reader, 0, "circle center");
@@ -1392,7 +1396,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::BezierCurve:
+        case BpxNsIo::GeometryKind::BezierCurve:
         {
             const std::vector<BpxPoint3d> points =
                 ReadPointArray(reader);
@@ -1400,7 +1404,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::NurbsCurve:
+        case BpxNsIo::GeometryKind::NurbsCurve:
         {
             const std::vector<BpxPoint3d> points =
                 ReadPointArray(reader);
@@ -1415,7 +1419,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::TranslatedCurve:
+        case BpxNsIo::GeometryKind::TranslatedCurve:
         {
             const FileId basisId =
                 ReadU64(reader, 0, "translated curve basis");
@@ -1463,7 +1467,7 @@ private:
 
         switch (record.Kind)
         {
-        case BpxBPXFormat::GeometryKind::Plane:
+        case BpxNsIo::GeometryKind::Plane:
         {
             const BpxPoint3d origin =
                 ReadPoint(reader, 0, "plane origin");
@@ -1476,7 +1480,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::Cylinder:
+        case BpxNsIo::GeometryKind::Cylinder:
         {
             const BpxPoint3d origin =
                 ReadPoint(reader, 0, "cylinder origin");
@@ -1489,7 +1493,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::Sphere:
+        case BpxNsIo::GeometryKind::Sphere:
         {
             const BpxPoint3d center =
                 ReadPoint(reader, 0, "sphere center");
@@ -1499,7 +1503,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::Torus:
+        case BpxNsIo::GeometryKind::Torus:
         {
             const BpxPoint3d center =
                 ReadPoint(reader, 0, "torus center");
@@ -1514,7 +1518,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::BezierSurface:
+        case BpxNsIo::GeometryKind::BezierSurface:
         {
             const std::vector<std::vector<BpxPoint3d>> net =
                 ReadPointNet(reader);
@@ -1522,7 +1526,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::NurbsSurface:
+        case BpxNsIo::GeometryKind::NurbsSurface:
         {
             const std::vector<std::vector<BpxPoint3d>> net =
                 ReadPointNet(reader);
@@ -1543,7 +1547,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::RevolutionSurface:
+        case BpxNsIo::GeometryKind::RevolutionSurface:
         {
             const FileId profileId =
                 ReadU64(reader, 0, "revolution profile");
@@ -1558,7 +1562,7 @@ private:
             break;
         }
 
-        case BpxBPXFormat::GeometryKind::LinearSweepSurface:
+        case BpxNsIo::GeometryKind::LinearSweepSurface:
         {
             const FileId profileId =
                 ReadU64(reader, 0, "linear sweep profile");
@@ -1854,7 +1858,7 @@ private:
 private:
     const std::vector<std::uint8_t>& m_Bytes;
     BpxBPXReaderOptions m_Options;
-    std::map<BpxBPXFormat::Section, SectionRange> m_Sections;
+    std::map<BpxNsIo::Section, SectionRange> m_Sections;
     std::map<std::string, std::string> m_Meta;
     std::vector<GeomRecord> m_Geometry;
     std::unordered_map<FileId, std::size_t> m_GeometryIndex;
@@ -1927,3 +1931,5 @@ const BpxBPXReaderOptions& BpxBPXReader::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
+

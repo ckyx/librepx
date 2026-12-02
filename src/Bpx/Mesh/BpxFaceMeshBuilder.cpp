@@ -1,17 +1,22 @@
 /**
  * @file BpxFaceMeshBuilder.cpp
- * @brief 单面网格主入口：窗口、环、候选派发与择优编排
+ * @brief 单面网格主入口：环采样 → 工厂派发 → 边界修复 / 内部优化 → 收尾
  *
- * 具体算法都在各自的网格器/后处理类里；本文件只负责编排与候选评分。
- * 后处理（边界硬约束、内部质量优化）在 BpxFaceMeshRefiner.cpp。
+ * 本文件只做流水线编排与后处理；具体分类三角化在各自的网格器类里，
+ * 拓扑与度量工具在 BpxTopologyOps / BpxMeshGeometry 里。
  */
 
 #include "BpxFaceMeshBuilder.h"
 
-#include "BpxMeshBoundary.h"
+#include "BpxIncrementalMesh.h"
+
+#include "BpxMesherFactory.h"
+#include "BpxTopologyOps.h"
+#include "BpxMeshDomain.h"
+#include "BpxMesh.h"
 #include "BpxMeshRobust.h"
 #include "BpxMeshSampling.h"
-#include "BpxMeshTriangulate.h"
+#include "BpxTriangulationOps.h"
 #include "BpxSurface3d.h"
 #include "BpxTpCoEdge.h"
 #include "BpxTpEdge.h"
@@ -20,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -30,37 +36,75 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "BpxNs.h"
 
-namespace bpx::mesh
+namespace BpxNsMesh
 {
-using detail::FaceData;
-using detail::ParamWindow;
-using detail::Point2d;
-using detail::RingData;
+
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::ParamWindow;
+using BpxNsMeshDetail::Point2d;
+using BpxNsMeshDetail::RingData;
 
 constexpr std::uint32_t kInvalidNode = 0xFFFFFFFFu;
 
-const std::vector<Point2d>& BpxFaceMeshBuilder::StructureUvOf(
-    const RingData& ring) const
-{
-    return ring.StructureUV();
-}
-
-double BpxFaceMeshBuilder::Cross2(const Point2d& a,
-                                  const Point2d& b,
-                                  const Point2d& c) const
-{
-    return 2.0 * m_Geometry.SignedArea2D(a, b, c);
-}
-
 BpxMesh BpxFaceMeshBuilder::BuildFaceMesh(const BpxTpFace& face,
-                                          const BpxFaceMeshOptions& options,
-                                          BpxEdgeSampler& sampler) const
+                                          const BpxMeshOptions& requestedOptions,
+                                          BpxEdgeSampler& sampler,
+                                          BpxMeshTiming* timing) const
 {
-    const FaceMeshSession session(options);
     FaceData data;
 
+    // 六段计时：每段只累加自己的增量，Total 记"从入口到本段结束"的累计，
+    // 这样中间增删阶段也不会把前一段的时间算进来。timing 为空时细节只喂给
+    // trace，不对外暴露。
+    BpxMeshTiming localTiming;
+    BpxMeshTiming& clock = timing != nullptr ? *timing : localTiming;
+
+    const auto tStart = std::chrono::steady_clock::now();
+    double marked = 0.0;
+    const auto Elapsed = [&](double& slot, const char* tag)
+    {
+        const double seconds = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - tStart).count();
+        slot += seconds - marked;
+        marked = seconds;
+        clock.Total = seconds;
+
+        if (std::getenv("BPX_MESH_TIME") == nullptr)
+            return;
+
+        std::fprintf(stderr, "[time] id=%d %-12s %.3fs\n", face.Id(), tag, seconds);
+    };
+
+    // 本面可调的一份副本：边界实际站距可能比"整件目标边长"细得多，面内格距
+    // 必须跟着边界走（环建完之后 clamp，见 AppendRingsToMesh 之后）。
+    BpxMeshOptions options = requestedOptions;
+
     const BpxSurface3d& surface = face.Surface();
+
+    // 裁剪环上的长直边先按整件格距分段：这些边如果只有两个端点，孔/缝两侧
+    // 的点相距上百毫米，内部撒点再多，Delaunay 也只能在它们之间连出细长条
+    // （实测窄缝两侧就是一排黑纹）。分段表由壳网格给出（只有"两侧面都不是
+    // 平面"的边在里面），单面入口不填，行为不变。
+    if (options.EdgeRefineSet != nullptr && options.EdgeSegmentLength > 0.0)
+    {
+        const auto refineWire = [&](const BpxTpWire& wire)
+        {
+            for (std::size_t i = 0; i < wire.CoEdgeCount(); ++i)
+            {
+                const BpxTpEdge& edge = wire.GetCoEdge(i).GetEdge();
+
+                if (options.EdgeRefineSet->count(&edge) != 0)
+                    sampler.RefineToMaxSegment(edge, options.EdgeSegmentLength);
+            }
+        };
+
+        refineWire(face.OuterWire());
+
+        for (std::size_t i = 0; i < face.InnerWireCount(); ++i)
+            refineWire(face.GetInnerWire(i));
+    }
 
     double uMin = 0.0;
     double uMax = 1.0;
@@ -99,6 +143,10 @@ BpxMesh BpxFaceMeshBuilder::BuildFaceMesh(const BpxTpFace& face,
                         periodU, periodV, projectionTolerance,
                         window, outer, status))
     {
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[face] id=%d outer-ring-failed (%s)\n",
+                         face.Id(), BpxMeshStatusName(status));
+
         // 外环失败必须给出明确状态：空网格 + Empty 会让调用方误以为
         // "这张面本来就没有几何"，而不是"线框/投影有问题"。
         data.Mesh.SetStatus(status);
@@ -128,11 +176,93 @@ BpxMesh BpxFaceMeshBuilder::BuildFaceMesh(const BpxTpFace& face,
     // 会让相邻面拿到不同的边界折线，表现为圆锥/NURBS 交线处的 T 形错位。
     m_RingPreparer.AppendRingsToMesh(data, rings);
 
+    Elapsed(clock.Ring, "ring");
+
+    // 边界站点是这张面**已经存在**的站点：面内格距如果比它粗，格线就永远
+    // 穿不过边界点，缝合列（母线、孔周）只能靠拉链硬接，出来一堆大小不一的
+    // 三角。这里只给格网一个站点间距上限（GridStationLength），不动整件的
+    // 目标边长——细化/撒点仍按整件口径，免得一张面被边界带得过密。
+    {
+        std::vector<double> steps;
+
+        for (const RingData& ring : rings)
+        {
+            const std::vector<BpxPoint3d>& points = ring.Positions;
+
+            for (std::size_t i = 0; i + 1 < points.size(); ++i)
+            {
+                const double dx = points[i + 1].X() - points[i].X();
+                const double dy = points[i + 1].Y() - points[i].Y();
+                const double dz = points[i + 1].Z() - points[i].Z();
+                const double length = std::sqrt(dx * dx + dy * dy + dz * dz);
+
+                if (length > 0.0)
+                    steps.push_back(length);
+            }
+        }
+
+        if (!steps.empty())
+        {
+            const std::size_t mid = steps.size() / 2;
+            std::nth_element(steps.begin(), steps.begin() + mid, steps.end());
+            options.GridStationLength = steps[mid];
+
+            if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                std::fprintf(stderr, "[face] id=%d station=%.4f target=%.4f\n",
+                             face.Id(), options.GridStationLength,
+                             options.TargetEdgeLength);
+        }
+    }
+
+    if (std::getenv("BPX_MESH_TRACE") != nullptr)
+    {
+        for (std::size_t r = 0; r < rings.size(); ++r)
+        {
+            const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(rings[r]);
+            double u0 = uv.front().x, u1 = u0, v0 = uv.front().y, v1 = v0;
+
+            for (const Point2d& point : uv)
+            {
+                u0 = std::min(u0, point.x);
+                u1 = std::max(u1, point.x);
+                v0 = std::min(v0, point.y);
+                v1 = std::max(v1, point.y);
+            }
+
+            double area = 0.0;
+
+            for (std::size_t i = 0; i < uv.size(); ++i)
+            {
+                const Point2d& a = uv[i];
+                const Point2d& b = uv[(i + 1) % uv.size()];
+                area += a.x * b.y - b.x * a.y;
+            }
+
+            area *= 0.5;
+
+            std::fprintf(stderr,
+                         "[face] id=%d ring%zu pts=%zu u=[%.3f,%.3f] v=[%.3f,%.3f] area=%.5f\n",
+                         face.Id(), r, uv.size(), u0, u1, v0, v1, area);
+
+            if (std::getenv("BPX_MESH_TRACE_UV") != nullptr)
+            {
+                for (std::size_t i = 0; i < uv.size(); ++i)
+                {
+                    const Point2d& point = uv[i];
+                    const BpxPoint3d& p = rings[r].Positions[i];
+
+                    std::fprintf(stderr, "  uv %.4f %.4f  xyz %.4f %.4f %.4f\n",
+                                 point.x, point.y, p.X(), p.Y(), p.Z());
+                }
+            }
+        }
+    }
+
     // 面级能力描述子：只在这里采样一次，后面所有分支共享同一份结论。
     SurfaceTraits traits;
 
     {
-        const std::vector<Point2d>& nativeUv = StructureUvOf(rings.front());
+        const std::vector<Point2d>& nativeUv = BpxNsMeshDetail::StructureUvOf(rings.front());
 
         double tU0 = nativeUv.front().x;
         double tU1 = tU0;
@@ -161,172 +291,46 @@ BpxMesh BpxFaceMeshBuilder::BuildFaceMesh(const BpxTpFace& face,
         traits = m_SurfaceTraits.Analyze(surface, tU0, tU1, tV0, tV1, modelScale);
     }
 
-    // 平面/几何共面的 NURBS 面优先走平面坐标网格：不依赖可能严重畸变的
-    // 曲面 UV。简单四边形（<=4 边界点）会在此返回 false，仍走 2 三角形路径。
-    const std::size_t flatNodeMark = data.Mesh.Nodes().size();
-    const std::size_t flatTriMark = data.Mesh.Triangles().size();
+    // 派发：按 STEP 曲面类型 + 内环数量构造唯一一个分类网格器（工厂模式）。
+    // 面型决定方法，不再让一堆候选并排打分——同一类面在任何模型上都走同一套算法。
+    double widthU = 0.0;
+    double widthV = 0.0;
+    const double domainScale =
+        m_TopologyOps.BoundingWidth(BpxNsMeshDetail::StructureUvOf(rings.front()), widthU, widthV);
+    const double domainEps =
+        std::max(1e-9, 1e-6 * std::max(domainScale, 1.0));
 
-    bool flatBuilt = rings.front().UVValid &&
-                     m_PlanarMesher.BuildPlanarProjectedMesh(face, surface, rings, data,
-                                              options.LinearDeflection, status);
+    const FaceSurfaceKind kind = BpxMesherFactory::Classify(surface, traits);
 
-    // 平面区域的边界只在对边采到点时（142mm 方板：33 点 + 2 点），耳切出来是
-    // 一排 71mm 长的细三角。这里按"最大边 / 环上中位边长"判断，超标就用通用的
-    // 最长边二分细化重建（仍从环节点出发，边界与接缝不变）。
-    if (flatBuilt)
-    {
-        const double median = RingMedianBoundaryEdge(rings);
-        const double maxEdge = MaxEdgeFrom(data.Mesh, flatTriMark);
+    if (std::getenv("BPX_MESH_TRACE") != nullptr)
+        std::fprintf(stderr,
+                     "[factory] id=%d kind=%s holes=%zu straight=%d/%d\n",
+                     face.Id(), FaceSurfaceKindName(kind),
+                     rings.size() - 1,
+                     traits.straightU ? 1 : 0, traits.straightV ? 1 : 0);
 
-        if (median > 0.0 && maxEdge > 3.0 * median)
-        {
-            RefineLongInteriorEdges(surface, data, flatTriMark, flatNodeMark,
-                                    2.5 * median, 4,
-                                    options.MaxTriangles);
-        }
+    FaceMesherTools tools{m_TopologyOps, m_PlanarMesher, m_RuledMesher,
+                          m_BandGridMesher, m_HolePunchMesher, m_FacetRefiner};
 
-        FinishPathMesh(surface, data, options, traits.developable);
-
-        return data.Mesh;
-    }
-
-    const bool planar = traits.planar;
     bool built = false;
+    bool structural = false;
     const char* usedPath = "fallback";
 
     if (!rings.front().UVValid)
     {
-        built = false;
-    }
-    else if (planar)
-    {
-        const std::size_t planarNodeMark = data.Mesh.Nodes().size();
-        const std::size_t planarTriMark = data.Mesh.Triangles().size();
-        const std::size_t planarUvMark = data.NodeUV.size();
-
-        const std::vector<RingData> planarHoles(rings.begin() + 1, rings.end());
-
-        built = m_PlanarMesher.BuildPlanar(face, surface, rings.front(), planarHoles, data,
-                            options.LinearDeflection, status);
-        if (!built)
-        {
-            data.Mesh.SetStatus(status);
-            return data.Mesh;
-        }
-
-        // 平面条带：一条边界被采样成 30+ 点、对边只有 2 点时，ear clip 出来
-        // 就是一排 4mm x 71mm 的细长条（142mm 方板只剩 64 个三角，全 <15°）。
-        // 这里按"网格最大边 / 环上中位边长"判断，超标就交给通用的最长边二分
-        // 细化（边界复用环节点，拓扑与接缝都不变），失败再退回 ear clip。
-        {
-            const double median = RingMedianBoundaryEdge(rings);
-            const double maxEdge = MaxEdgeFrom(data.Mesh, planarTriMark);
-
-            bool refined = false;
-
-            if (median > 0.0 && maxEdge > 4.0 * median &&
-                maxEdge > 3.0 * options.LinearDeflection)
-            {
-                data.Mesh.Nodes().resize(planarNodeMark);
-                data.Mesh.Triangles().resize(planarTriMark);
-                data.NodeUV.resize(planarUvMark);
-
-                if (m_FacetRefiner.RefineTrimmedFacets(surface, rings, face, data, 0,
-                                        options, status))
-                {
-                    refined = true;
-                    usedPath = "planar-refine";
-                }
-                else
-                {
-                    data.Mesh.Nodes().resize(planarNodeMark);
-                    data.Mesh.Triangles().resize(planarTriMark);
-                    data.NodeUV.resize(planarUvMark);
-
-                    m_PlanarMesher.BuildPlanar(face, surface, rings.front(), planarHoles,
-                                data, options.LinearDeflection, status);
-                }
-            }
-
-            if (!refined && face.InnerWireCount() > 0)
-            {
-                m_PlanarMesher.RefinePlanarHoles(data, surface, rings.front(), planarHoles);
-            }
-        }
-
-        FinishPathMesh(surface, data, options, traits.developable);
-
-        return data.Mesh;
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[face] id=%d boundary-uv-invalid\n", face.Id());
     }
     else
     {
-        // 候选派发：每种生成路径只产出候选，由同一套验收与评分择优；调用
-        // 顺序只在分数并列时起作用。
-        built = BuildBestCandidate(face, surface, rings, data, options, traits,
-                                   status, usedPath);
-    }
-    if (!built)
-    {
-        // 裁剪失败或参数域退化：退回整张名义 patch，并明确标记为近似
-        m_FallbackMesher.BuildParametricFallback(face, options.LinearDeflection,
-                                options.AngularDeflection,
-                                options.MaxTriangles, data);
-        return data.Mesh;
-    }
-
-    // 环节点必须落在网格边界上：先补点，补不上就整体重网格，再不行走参数化兜底。
-    if (!RepairRingBoundary(face, surface, rings, data, options, status, usedPath))
-        return data.Mesh;
-    m_TopologyOps.DropDuplicateTriangles(data.Mesh);
-
-    // 局部质量优化：内部顶点做 Laplacian 光滑并投影回曲面，内部边做"最大化
-    // 最小角"的翻边。裁剪环上的节点一律不动，所以拓扑、接缝、孔洞都不变。
-    RefineFaceInterior(surface, rings, data, options);
-
-    m_TopologyOps.SplitThinTriangles(surface, data, options.LinearDeflection,
-                       !traits.developable, options.MaxTriangles);
-    m_TriangulationOps.UnifyTriangleOrientation(data.Mesh);
-
-    return m_Finalizer.Finalize(face, surface, options, rings, data,
-                                       usedPath, status);
-}
-
-bool BpxFaceMeshBuilder::BuildBestCandidate(
-    const BpxTpFace& face,
-    const BpxSurface3d& surface,
-    std::vector<detail::RingData>& rings,
-    detail::FaceData& data,
-    const BpxFaceMeshOptions& options,
-    const SurfaceTraits& traits,
-    BpxMeshStatus& status,
-    const char*& usedPath) const
-{
-    // 参数域退化（宽度贴着反算噪声）时没有任何候选有意义，直接交兜底。
-    double widthU = 0.0;
-    double widthV = 0.0;
-    const double scale =
-        m_TopologyOps.BoundingWidth(StructureUvOf(rings.front()), widthU, widthV);
-
-    // 参数空间的结构判定容差。pcurve 与 `Project` 反算之间存在约 1e-9
-    // 量级的相对噪声（同一根 u/v 等值线上的采样点会差出几个 1e-9），
-    // 用 1e-9 会把它们误判成"内部点"，从而把整张面推出结构化网格路径。
-    // 取 1e-6·尺度：远小于任何真实采样间距（最短约 1e-2），但足以吸收
-    // 反算噪声。
-    const double eps = std::max(1e-9, 1e-6 * std::max(scale, 1.0));
-
-    if (widthU > eps && widthV > eps)
-    {
-        const std::vector<RingData> holes(rings.begin() + 1, rings.end());
-
-        // 基线（环节点表）在每次候选之前恢复：不同网格器对数据的假设不同，
-        // 有的追加、有的整表重建，用尺寸标记做差量会踩到越界（ruled 重建
-        // 节点表后 NodeUV 会比标记还短）。
+        // 每次尝试都从环节点基线出发：分类网格器可能追加/重建节点表，失败
+        // 必须整体回滚，否则 Delaunay 会拿到别人的半张网当基线。
         const auto baseNodes = data.Mesh.Nodes();
         const auto baseTriangles = data.Mesh.Triangles();
         const auto baseUvs = data.NodeUV;
         const auto baseNormals = data.Mesh.Normals();
 
-        const auto RestoreBase = [&]()
+        const auto Rollback = [&]()
         {
             data.Mesh.Nodes() = baseNodes;
             data.Mesh.Triangles() = baseTriangles;
@@ -334,206 +338,139 @@ bool BpxFaceMeshBuilder::BuildBestCandidate(
             data.Mesh.Normals() = baseNormals;
         };
 
-        // 裁剪环耳切 + 最长边二分细化：拓扑由耳切保证（边界就是裁剪环），
-        // 质量由细化保证（长边逐轮劈半、内部点摊匀）。带孔、非矩形、
-        // 螺旋裁剪一律适用，是"不认结构"的稳定兜底。
-        const std::vector<const RingData*> ringPointers = [&]()
+        FaceMeshRequest request{face, surface, rings, data, options, traits,
+                                status, domainEps};
+
+        std::unique_ptr<BpxFaceMesher> mesher =
+            BpxMesherFactory::Create(kind, rings.size() - 1, tools);
+
+        if (mesher)
         {
-            std::vector<const RingData*> pointers;
-            pointers.reserve(rings.size());
+            built = mesher->Build(request);
 
-            for (const RingData& ring : rings)
-                pointers.push_back(&ring);
-
-            return pointers;
-        }();
-
-        const auto tryTrimRefine = [&]()
-        {
-            const std::size_t tri0 = data.Mesh.Triangles().size();
-            const std::size_t node0 = data.Mesh.Nodes().size();
-            const std::size_t uv0 = data.NodeUV.size();
-            const std::size_t normal0 = data.Mesh.Normals().size();
-
-            const auto Undo = [&]()
+            if (built)
             {
-                data.Mesh.Nodes().resize(node0);
-                data.Mesh.Triangles().resize(tri0);
-                data.NodeUV.resize(uv0);
-                data.Mesh.Normals().resize(normal0);
-                return false;
-            };
-
-            // 新算法优先：参数域 Delaunay + 约束边打进三角网。它拒绝的面
-            // （例如 u 周期闭合的整圈圆柱、接缝两侧被当成相距一整圈的两块）
-            // 仍交给旧的耳切兜底，避免退到"整张未裁剪 patch"。
-            if (!m_FacetRefiner.RefineTrimmedFacets(surface, rings, face, data, tri0,
-                                     options, status))
-            {
-                Undo();
-
-                if (!m_TriangulationOps.TriangulateTrimmed(surface, face, rings.front(), holes,
-                                        data, options.LinearDeflection,
-                                        status))
-                {
-                    return Undo();
-                }
+                usedPath = mesher->Name();
+                structural = mesher->Structural();
             }
-
-            if (!m_TriangulationOps.CoversRingNodes(ringPointers, data.Mesh, tri0))
+            else
             {
-
-                return Undo();
+                Rollback();
             }
-
-            m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
-            return true;
-        };
-
-        // 直纹/可展面（圆柱、圆锥、拉伸面）先判断哪一参数方向是直线族。
-        // 一个方向笔直、另一个方向弯曲时，优先用两条边界连成条带；条带
-        // 拓扑不适用（非矩形裁剪/带孔）时，退化为只用裁剪环边界点的耳切，
-        // 仍然不沿直方向补内部行。只有双曲率面才走质量 lattice。
-        const bool straightU = traits.straightU;
-        const bool straightV = traits.straightV;
-
-        // 所有生成路径都只产出候选，由同一套验收与评分决定谁被采纳；
-        // 这里的调用顺序只在分数并列时起作用，不再决定"是否被尝试"。
-        struct FaceCandidate
-        {
-            double Score = -std::numeric_limits<double>::max();
-            const char* Path = "";
-            std::vector<BpxMeshNode> Nodes;
-            std::vector<BpxMeshTriangle> Triangles;
-            std::vector<Point2d> Uvs;
-        };
-
-        FaceCandidate best;
-
-        std::vector<std::vector<BpxPoint3d>> ringPoints;
-        ringPoints.reserve(ringPointers.size());
-
-        for (const RingData* ring : ringPointers)
-            ringPoints.push_back(ring->Positions);
-
-        // 每个候选都从同一基线出发；成功的候选过统一验收与评分，只有分数
-        // 更高的才被记住（整表快照，不做差量）。调用顺序只在分数并列时
-        // 起作用，不再决定"是否被尝试"。
-        const auto Try = [&](const char* path, auto&& build)
-        {
-            RestoreBase();
-
-            if (!build())
-                return;
-
-            // 环段只作诊断：规则 UV 网格可以把共线的环采样点折进格线，
-            // 硬性拦截会把合格候选打成兜底网格。
-            const BpxMeshAcceptance acceptance =
-                EvaluateFaceMeshAcceptance(data.Mesh, data.NodeUV,
-                                           &surface, ringPoints,
-                                           options.LinearDeflection,
-                                           false);
-
-            const double score =
-                ScoreMeshAcceptance(acceptance, options.LinearDeflection);
-
-            if (score > best.Score)
-            {
-                best.Score = score;
-                best.Path = path;
-                best.Nodes = data.Mesh.Nodes();
-                best.Triangles = data.Mesh.Triangles();
-                best.Uvs = data.NodeUV;
-            }
-        };
-
-        // 通用引擎：参数域约束 Delaunay，不认面型，任何裁剪形态都跑一次。
-        Try("trimrefine", [&]() { return tryTrimRefine(); });
-
-        // 结构化特化：只有域可判定为规则时才有意义（矩形域、直纹带、平面投影）。
-        if (holes.empty())
-        {
-            Try("structured", [&]() {
-                return m_TopologyOps.BuildStructuredGrid(
-                    face, surface, rings.front(), data, eps, options);
-            });
-
-            if (straightU != straightV)
-            {
-                Try("ruled", [&]() {
-                    return m_RuledMesher.BuildRuledStrip(
-                        face, surface, rings.front(), data, straightU,
-                        detail::LengthEpsilon(scale));
-                });
-            }
-
-            Try("gridclip", [&]() {
-                return m_ClippedBandGridMesher.BuildClippedBandGrid(
-                    face, surface, rings.front(), data, options, status);
-            });
-
-            Try("coons", [&]() {
-                return m_CoonsBandMesher.BuildCoonsBandMesh(
-                    face, surface, rings.front(), data, options, status);
-            });
         }
 
-        if (straightU || straightV)
+        // 边界点不在这张平面上：面本身有问题，继续兜底只会掩盖坏面
+        if (!built && kind == FaceSurfaceKind::Plane &&
+            status == BpxMeshStatus::PlaneDeviation)
         {
-            Try("ruled-column", [&]() {
-                return m_RuledMesher.BuildRuledColumnMesh(
-                    face, surface, rings.front(), holes, data, straightU,
-                    detail::LengthEpsilon(scale), options, status);
-            });
+            if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                std::fprintf(stderr, "[face] id=%d path=plane-deviation\n", face.Id());
+
+            data.Mesh.SetStatus(status);
+            return data.Mesh;
         }
 
-        Try("bandgrid", [&]() {
-            return m_TrimmedBandGridMesher.BuildTrimmedBandGrid(
-                face, surface, rings.front(), holes, data, options, status);
-        });
-
-        Try("patchgrid", [&]() {
-            return m_PatchGridMesher.BuildParametricPatchGrid(
-                face, surface, rings.front(), holes, data, status);
-        });
-
-        Try("earclip", [&]() {
-            return m_TriangulationOps.TriangulateTrimmed(
-                surface, face, rings.front(), holes, data,
-                options.LinearDeflection, status);
-        });
-
-        // 带孔面的专用路径：列式结构网格与原环缝，只在有内环时有意义。
-        if (!holes.empty())
+        // 分类未命中，或该类自己失败：Delaunay 是唯一退路
+        if (!built)
         {
-            Try("colgrid", [&]() {
-                return m_ColumnBandGridMesher.BuildColumnBandGridMesh(
-                    face, surface, rings.front(), holes, data, options, status);
-            });
+            std::unique_ptr<BpxFaceMesher> fallback =
+                BpxMesherFactory::CreateDelaunayFallback(tools);
 
-            Try("annstitch", [&]() {
-                return m_AnnulusStitchMesher.BuildAnnulusStitchMesh(
-                    face, surface, rings.front(), holes, data, options, status);
-            });
-        }
-
-        if (best.Path[0] != '\0')
-        {
-            data.Mesh.Nodes() = std::move(best.Nodes);
-            data.Mesh.Triangles() = std::move(best.Triangles);
-            data.NodeUV = std::move(best.Uvs);
-
-            // 这里不再补一道 BandTopologyClean 后置门：ScoreMeshAcceptance 对
-            // 不合法网格返回 -inf，而 IsValid 已经要求 DirectedDuplicates 与
-            // NonManifoldEdges 为 0（与 BandTopologyClean 判的两件事同义），
-            // 所以能拿到分数的候选必然过门；再加一道只会杀掉好候选。
-            usedPath = best.Path;
-
-            return true;
+            if (fallback != nullptr && fallback->Build(request))
+            {
+                built = true;
+                usedPath = fallback->Name();
+                structural = fallback->Structural();
+            }
+            else
+            {
+                Rollback();
+            }
         }
     }
 
-    return false;
+    Elapsed(clock.Factory, "factory");
+
+    if (!built)
+    {
+        // 裁剪失败或参数域退化：退回整张名义 patch，并明确标记为近似
+        m_FallbackMesher.BuildParametricFallback(face, options.LinearDeflection,
+                                options.AngularDeflection,
+                                options.MaxTriangles, data);
+
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[face] id=%d path=param-fallback tris=%zu nodes=%zu\n",
+                         face.Id(), data.Mesh.Triangles().size(),
+                         data.Mesh.Nodes().size());
+
+        return data.Mesh;
+    }
+
+    // 平面族只做耳切收尾：与旧平面分支一致——边界就是环站点，不补环、不抛光
+    if (kind == FaceSurfaceKind::Plane)
+    {
+        m_Post.FinishPathMesh(surface, data, options, traits.developable);
+
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[face] id=%d path=%s tris=%zu nodes=%zu\n",
+                         face.Id(), usedPath, data.Mesh.Triangles().size(),
+                         data.Mesh.Nodes().size());
+
+        return data.Mesh;
+    }
+
+    // 环节点必须落在网格边界上：先补点，补不上就整体重网格，再不行走参数化兜底。
+    if (!m_Post.RepairRingBoundary(face, surface, rings, data, options, status, usedPath))
+        return data.Mesh;
+
+    Elapsed(clock.Repair, "repair");
+    m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+
+    // 局部质量优化：内部顶点做 Laplacian 光滑并投影回曲面，内部边做"最大化
+    // 最小角"的翻边。裁剪环上的节点一律不动，所以拓扑、接缝、孔洞都不变。
+    // 结构网格不抛光：行列/条带靠参数对齐取得平整，位移内部点只会把条带的
+    // 弦高弄坏（实测某圆锥带面 0.245 → 1.366，超容差 13 倍）。
+    if (!structural)
+        m_Post.RefineFaceInterior(surface, rings, data, options);
+
+    Elapsed(clock.Smooth, "smooth");
+
+    m_TopologyOps.RefineTriangles(surface, data, options.LinearDeflection,
+                                  !traits.developable, options.MaxTriangles,
+                                  options.TargetEdgeLength);
+
+    Elapsed(clock.Refine, "refine");
+
+    m_Post.SlimNeedles(surface, rings, data, options);
+
+    m_TriangulationOps.UnifyTriangleOrientation(data.Mesh);
+
+    const auto finalStatus = m_Finalizer.Finalize(face, surface, options, rings,
+                                                  data, usedPath, status);
+
+    Elapsed(clock.Finalize, "finalize");
+
+    if (std::getenv("BPX_MESH_TRACE") != nullptr)
+    {
+        std::vector<std::vector<BpxPoint3d>> ringPoints;
+        ringPoints.reserve(rings.size());
+
+        for (const BpxNsMeshDetail::RingData& ring : rings)
+            ringPoints.push_back(ring.Positions);
+
+        const BpxMeshAcceptance acceptance =
+            EvaluateFaceMeshAcceptance(data.Mesh, data.NodeUV, &surface, ringPoints,
+                                       options.LinearDeflection);
+
+        std::fprintf(stderr,
+                     "[face] id=%d path=%s tris=%zu nodes=%zu minAng=%.1f "
+                     "aspect=%.1f chord=%.4f\n",
+                     face.Id(), usedPath, data.Mesh.Triangles().size(),
+                     data.Mesh.Nodes().size(), acceptance.MinAngleDeg,
+                     acceptance.MaxAspect, acceptance.MaxChordDeviation);
+    }
+
+    return finalStatus;
 }
 
 ParamWindow BpxFaceMeshBuilder::ComputeNativeWindow(
@@ -602,220 +539,903 @@ ParamWindow BpxFaceMeshBuilder::ComputeNativeWindow(
     return extended;
 }
 
-double BpxFaceMeshBuilder::MaxEdgeFrom(const BpxMesh& mesh,
-                                       std::size_t triStart) const
+
+BpxMeshAcceptance BpxMeshFinalizer::Reaccept(
+    const BpxSurface3d& surface,
+    const BpxMeshOptions& options,
+    const std::vector<std::vector<BpxPoint3d>>& ringPoints,
+    const FaceData& data) const
 {
-    const std::vector<BpxMeshTriangle>& triangles = mesh.Triangles();
-    const std::vector<BpxMeshNode>& nodes = mesh.Nodes();
-
-    double longest = 0.0;
-
-    for (std::size_t t = triStart; t < triangles.size(); ++t)
-    {
-        const BpxMeshTriangle& tri = triangles[t];
-
-        if (tri.A >= nodes.size() || tri.B >= nodes.size() ||
-            tri.C >= nodes.size())
-            continue;
-
-        const BpxPoint3d& a = nodes[tri.A].Point();
-        const BpxPoint3d& b = nodes[tri.B].Point();
-        const BpxPoint3d& c = nodes[tri.C].Point();
-
-        longest = std::max(longest, m_Math.Distance(a, b));
-        longest = std::max(longest, m_Math.Distance(b, c));
-        longest = std::max(longest, m_Math.Distance(c, a));
-    }
-
-    return longest;
+    return EvaluateFaceMeshAcceptance(data.Mesh, data.NodeUV, &surface,
+                                      ringPoints, options.LinearDeflection,
+                                      false);
 }
-void BpxFaceMeshBuilder::SplitMarkedEdges(
-    FaceData& data,
-    std::size_t triStart,
-    const std::unordered_map<std::uint64_t, std::uint32_t>& midpoints) const
-{
-    const std::uint32_t none = std::numeric_limits<std::uint32_t>::max();
-    const std::vector<BpxMeshTriangle>& triangles = data.Mesh.Triangles();
 
-    const auto Make = [](std::uint32_t a, std::uint32_t b,
-                         std::uint32_t c) -> BpxMeshTriangle
+void BpxMeshFinalizer::ResetToRingNodes(
+    const std::vector<RingData>& rings,
+    FaceData& data) const
+{
+    std::size_t ringNodeCount = 0;
+
+    for (const RingData& ring : rings)
+        ringNodeCount += ring.Positions.size();
+
+    data.Mesh.Nodes().resize(ringNodeCount);
+    data.NodeUV.resize(ringNodeCount);
+    data.Mesh.Triangles().clear();
+}
+
+BpxMesh BpxMeshFinalizer::Finalize(
+    const BpxTpFace& face,
+    const BpxSurface3d& surface,
+    const BpxMeshOptions& options,
+    const std::vector<RingData>& rings,
+    FaceData& data,
+    const char*& usedPath,
+    BpxMeshStatus& status) const
+{
+    // 与路径无关的采纳门禁：收尾翻边/光滑/收缩后再复验一次。
+    std::vector<std::vector<BpxPoint3d>> ringPoints;
+    ringPoints.reserve(rings.size());
+
+    for (const RingData& ring : rings)
+        ringPoints.push_back(ring.Positions);
+
+    BpxMeshAcceptance acceptance = Reaccept(surface, options, ringPoints, data);
+
+    const auto tFinal = std::chrono::steady_clock::now();
+    auto last = tFinal;
+    const auto Step = [&](const char* tag)
     {
-        BpxMeshTriangle tri;
-        tri.A = a;
-        tri.B = b;
-        tri.C = c;
-        return tri;
+        if (std::getenv("BPX_MESH_TIME") == nullptr)
+            return;
+
+        const auto now = std::chrono::steady_clock::now();
+
+        std::fprintf(stderr, "[ftime] id=%d %-14s %.3fs\n", face.Id(), tag,
+                     std::chrono::duration<double>(now - last).count());
+        last = now;
     };
 
-    std::vector<BpxMeshTriangle> rebuilt;
-    rebuilt.reserve(triangles.size() + midpoints.size() * 3);
+    Step("reaccept1");
 
-    for (std::size_t t = 0; t < triStart && t < triangles.size(); ++t)
-        rebuilt.push_back(triangles[t]);
-
-    for (std::size_t t = triStart; t < triangles.size(); ++t)
+    if (!acceptance.IsValid)
     {
-        const BpxMeshTriangle& tri = triangles[t];
-        const std::uint32_t ids[3] = {tri.A, tri.B, tri.C};
-        std::uint32_t m[3] = {none, none, none};
+        ResetToRingNodes(rings, data);
 
-        for (int e = 0; e < 3; ++e)
+        std::vector<RingData> holeRings(rings.begin() + 1, rings.end());
+
+        bool repaired = m_FacetRefiner.RefineTrimmedFacets(
+            surface, rings, face, data, 0, options, status);
+
+        Step("refine-trimmed");
+
+        if (!repaired)
         {
-            const auto it = midpoints.find(
-                m_Keys.UndirectedEdge(ids[e], ids[(e + 1) % 3]));
+            ResetToRingNodes(rings, data);
 
-            if (it != midpoints.end())
-                m[e] = it->second;
+            repaired = m_TriangulationOps.TriangulateTrimmed(
+                surface, face, rings.front(), holeRings, data,
+                options.LinearDeflection, status);
         }
 
-        const int count = (m[0] != none ? 1 : 0) + (m[1] != none ? 1 : 0) +
-                          (m[2] != none ? 1 : 0);
+        acceptance = repaired ? Reaccept(surface, options, ringPoints, data)
+                              : BpxMeshAcceptance();
 
-        if (count == 0)
+        Step("reaccept2");
+
+        if (!acceptance.IsValid)
         {
-            rebuilt.push_back(tri);
+            m_FallbackMesher.BuildParametricFallback(
+                face, options.LinearDeflection, options.AngularDeflection,
+                options.MaxTriangles, data);
+            return data.Mesh;
         }
-        else if (count == 1)
+
+        usedPath = "validated-repair";
+        m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+
+        // 重建网格是"贴着环采样点做扇形连接"：环有多密它就有多密，内部却
+        // 一个插点都没有，长弦会超出容差数倍（实测某圆锥面 0.267 vs 容差
+        // 0.1）。重建后参数可能和节点对不上（实测按旧 UV 切分完全切不动），
+        // 先按位置重新反算一遍 UV，再补弦高切分。
+        data.NodeUV.resize(data.Mesh.Nodes().size());
+
+        for (std::size_t i = 0; i < data.Mesh.Nodes().size(); ++i)
         {
-            for (int i = 0; i < 3; ++i)
+            double u = 0.0;
+            double v = 0.0;
+
+            if (surface.Project(data.Mesh.Nodes()[i].Point(), u, v))
+                data.NodeUV[i] = Point2d{u, v};
+        }
+
+        m_TopologyOps.RefineTriangles(surface, data, options.LinearDeflection,
+                                      !surface.IsPlanar(), options.MaxTriangles,
+                                      options.TargetEdgeLength);
+
+        Step("refine-tri");
+
+        m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+        m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
+        Step("fillnormals");
+    }
+    else
+    {
+        // 质量门禁：拓扑合法但满是细长条（minAng 1°~2°、长宽比 40+ 的
+        // ruled/条带网格）的候选，着色会出现明暗条纹。用同样的验收/评分
+        // 体系再试一次 Delaunay 插点细化，择优采纳；细化不成立或更差时
+        // 保留原候选，绝不让结果变糟。
+        const double currentScore =
+            ScoreMeshAcceptance(acceptance, options.LinearDeflection);
+
+        // 柱/锥 u 向耳切：直向只有一排三角，长宽比天然很大（细长条是设计要求，
+        // 不是缺陷），重建只会把这一排打散，所以不进质量门禁；弦高由
+        // RefineTriangles 收住。方格类（含量化后的孔周方格）不在此列——它们
+        // 走质量门禁才能把弦高压回容差。
+        const bool structural = usedPath == "cylinder-ustrip" ||
+                                usedPath == "cone-ustrip";
+
+        const bool poor =
+            !structural &&
+            (acceptance.MinAngleDeg < 6.0 || acceptance.MaxAspect > 12.0 ||
+             (options.LinearDeflection > 0.0 &&
+              acceptance.MaxChordDeviation > 1.5 * options.LinearDeflection));
+
+        if (poor)
+        {
+            std::vector<BpxMeshNode> keptNodes = data.Mesh.Nodes();
+            std::vector<BpxMeshTriangle> keptTriangles = data.Mesh.Triangles();
+            std::vector<Point2d> keptUv = data.NodeUV;
+
+            const auto Restore = [&]()
             {
-                if (m[i] == none)
-                    continue;
+                data.Mesh.Nodes() = std::move(keptNodes);
+                data.Mesh.Triangles() = std::move(keptTriangles);
+                data.NodeUV = std::move(keptUv);
+            };
 
-                const std::uint32_t a = ids[i];
-                const std::uint32_t b = ids[(i + 1) % 3];
-                const std::uint32_t c = ids[(i + 2) % 3];
+            ResetToRingNodes(rings, data);
 
-                rebuilt.push_back(Make(a, m[i], c));
-                rebuilt.push_back(Make(m[i], b, c));
+            std::vector<RingData> holeRings(rings.begin() + 1, rings.end());
+
+            bool alternative = m_FacetRefiner.RefineTrimmedFacets(
+                surface, rings, face, data, 0, options, status);
+
+            if (!alternative)
+            {
+                ResetToRingNodes(rings, data);
+
+                alternative = m_TriangulationOps.TriangulateTrimmed(
+                    surface, face, rings.front(), holeRings, data,
+                    options.LinearDeflection, status);
             }
-        }
-        else if (count == 2)
-        {
-            if (m[0] != none && m[1] != none)
+
+            if (!alternative)
             {
-                rebuilt.push_back(Make(ids[0], m[0], ids[2]));
-                rebuilt.push_back(Make(m[0], ids[1], m[1]));
-                rebuilt.push_back(Make(m[0], m[1], ids[2]));
-            }
-            else if (m[0] != none)
-            {
-                rebuilt.push_back(Make(ids[0], m[0], m[2]));
-                rebuilt.push_back(Make(m[0], ids[1], ids[2]));
-                rebuilt.push_back(Make(m[0], ids[2], m[2]));
+                Restore();
             }
             else
             {
-                rebuilt.push_back(Make(ids[0], ids[1], m[1]));
-                rebuilt.push_back(Make(ids[0], m[1], m[2]));
-                rebuilt.push_back(Make(m[2], m[1], ids[2]));
+                const BpxMeshAcceptance alternativeAcceptance =
+                    Reaccept(surface, options, ringPoints, data);
+
+                const double alternativeScore = ScoreMeshAcceptance(
+                    alternativeAcceptance, options.LinearDeflection);
+
+                if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                    std::fprintf(stderr,
+                                 "[final] current=%.3f (tris=%zu ang=%.1f chord=%.4f) "
+                                 "repair=%.3f (tris=%zu ang=%.1f chord=%.4f) keep=%s\n",
+                                 currentScore, keptTriangles.size(),
+                                 acceptance.MinAngleDeg, acceptance.MaxChordDeviation,
+                                 alternativeScore, data.Mesh.Triangles().size(),
+                                 alternativeAcceptance.MinAngleDeg,
+                                 alternativeAcceptance.MaxChordDeviation,
+                                 alternativeScore > currentScore ? "repair" : "current");
+
+                if (!alternativeAcceptance.IsValid ||
+                    alternativeScore <= currentScore)
+                {
+                    Restore();
+                }
+                else
+                {
+                    usedPath = "quality-repair";
+                    m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+                }
             }
-        }
-        else
-        {
-            rebuilt.push_back(Make(ids[0], m[0], m[2]));
-            rebuilt.push_back(Make(m[0], ids[1], m[1]));
-            rebuilt.push_back(Make(m[1], ids[2], m[2]));
-            rebuilt.push_back(Make(m[0], m[1], m[2]));
         }
     }
 
-    data.Mesh.Triangles().swap(rebuilt);
-}
-
-bool BpxFaceMeshBuilder::RefineLongInteriorEdges(
-    const BpxSurface3d& surface,
-    FaceData& data,
-    std::size_t triStart,
-    std::size_t ringNodeCount,
-    double target,
-    int rounds,
-    std::size_t maxTriangles) const
-{
-    if (!(target > 0.0) || rounds <= 0)
-        return false;
-
-    const std::size_t triangleBudget =
-        maxTriangles > 0 ? maxTriangles : 20000;
-    bool changed = false;
-
-    for (int round = 0; round < rounds; ++round)
+    // 绕序朝向统一：三角绕序必须与 face.Normal（已含面朝向 REVERSED）同向。
+    // 各条路径都按自己手里的参考法向定绕序，参考法向一旦取自曲面参数化而
+    // 不是面法向，这张面的三角在外表面看就是反的——开了背面剔除的渲染器会
+    // 把它整片剔掉，屏幕上只剩另一半，而 STL 双面着色看不出问题。
+    // 这里按三角形重心处的面法向统一定符号，一次覆盖所有路径。
+    if (data.NodeUV.size() == data.Mesh.Nodes().size())
     {
-        if (data.Mesh.Triangles().size() > triangleBudget)
-            break;
+        std::size_t flipped = 0;
 
-        const std::vector<BpxMeshTriangle>& triangles = data.Mesh.Triangles();
-        const std::vector<BpxMeshNode> nodes = data.Mesh.Nodes();
-
-        std::unordered_map<std::uint64_t, int> edgeUses;
-
-        for (std::size_t t = triStart; t < triangles.size(); ++t)
+        for (BpxMeshTriangle& triangle : data.Mesh.Triangles())
         {
-            const BpxMeshTriangle& tri = triangles[t];
-            const std::uint32_t ids[3] = {tri.A, tri.B, tri.C};
+            if (triangle.A >= data.Mesh.Nodes().size() ||
+                triangle.B >= data.Mesh.Nodes().size() ||
+                triangle.C >= data.Mesh.Nodes().size())
+                continue;
 
-            for (int e = 0; e < 3; ++e)
-                ++edgeUses[m_Keys.UndirectedEdge(ids[e], ids[(e + 1) % 3])];
+            const BpxPoint3d& pa = data.Mesh.Nodes()[triangle.A].Point();
+            const BpxPoint3d& pb = data.Mesh.Nodes()[triangle.B].Point();
+            const BpxPoint3d& pc = data.Mesh.Nodes()[triangle.C].Point();
+
+            const BpxVector3d geometric = m_Math.Cross(
+                m_Math.Difference(pb, pa), m_Math.Difference(pc, pa));
+
+            if (m_Math.Dot(geometric, geometric) <= 0.0)
+                continue;
+
+            const double centerU = (data.NodeUV[triangle.A].x +
+                                    data.NodeUV[triangle.B].x +
+                                    data.NodeUV[triangle.C].x) / 3.0;
+            const double centerV = (data.NodeUV[triangle.A].y +
+                                    data.NodeUV[triangle.B].y +
+                                    data.NodeUV[triangle.C].y) / 3.0;
+
+            const BpxVector3d reference =
+                m_Math.NormalizedOrZero(face.Normal(centerU, centerV));
+
+            if (m_Math.Dot(reference, reference) <= 0.0)
+                continue;
+
+            if (m_Math.Dot(reference, geometric) < 0.0)
+            {
+                std::swap(triangle.B, triangle.C);
+                ++flipped;
+            }
         }
 
-        std::unordered_map<std::uint64_t, std::uint32_t> midpoints;
+        if (flipped > 0 && std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[winding] id=%d flipped=%zu/%zu\n",
+                         face.Id(), flipped, data.Mesh.Triangles().size());
+    }
 
-        for (const auto& entry : edgeUses)
+    // 路径无关的收尾法向：先按 NodeUV 统一补解析法向（方格/条带/修复路径
+    // 此前没有解析法向，几何叉积平均在曲面上会有面片感与明暗方向错；抛光移
+    // 动过节点后旧法向也已过期，这里一并
+    // 用最终 UV 重算），再由 FinalizeNormals 补零、归一化、方向校验。
+    m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
+    m_TopologyOps.FinalizeNormals(data.Mesh);
+    BpxNsMeshDetail::BuildBoundaryEdges(data.Mesh);
+    data.Mesh.SetStatus(BpxMeshStatus::Ok);
+    return data.Mesh;
+}
+
+// ---- 名义参数域兜底（原 BpxFallbackMesher）----
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::Point2d;
+
+std::uint32_t BpxFallbackMesher::AddNode(const BpxSurface3d& surface,
+                                         FaceData& data,
+                                         double u,
+                                         double v) const
+{
+    const BpxPoint3d point = surface.Value(u, v);
+
+    if (!m_Math.IsFinite(point))
+        return std::numeric_limits<std::uint32_t>::max();
+
+    const std::uint32_t id =
+        static_cast<std::uint32_t>(data.Mesh.Nodes().size());
+    data.Mesh.Nodes().push_back(BpxMeshNode(point));
+    data.NodeUV.push_back(Point2d{u, v, id});
+    return id;
+}
+
+int BpxFallbackMesher::Segments(int cells) const
+{
+    return std::max(4, std::min(128, cells));
+}
+
+void BpxFallbackMesher::CurvatureCellCounts(
+    const BpxSurface3d& surface,
+    double u0, double u1,
+    double v0, double v1,
+    double deflection,
+    int& cellsU, int& cellsV) const
+{
+    cellsU = 8;
+    cellsV = 8;
+
+    if (!(u1 > u0) || !(v1 > v0))
+        return;
+
+    const int base = 6;
+    const double du = (u1 - u0) / static_cast<double>(base);
+    const double dv = (v1 - v0) / static_cast<double>(base);
+
+    std::vector<BpxPoint3d> corners;
+    corners.reserve(static_cast<std::size_t>((base + 1) * (base + 1)));
+
+    for (int j = 0; j <= base; ++j)
+    {
+        for (int i = 0; i <= base; ++i)
         {
-            if (entry.second != 2)
-                continue;
+            const BpxPoint3d point =
+                surface.Value(u0 + du * static_cast<double>(i),
+                              v0 + dv * static_cast<double>(j));
 
-            const std::uint32_t a =
-                static_cast<std::uint32_t>(entry.first >> 32);
-            const std::uint32_t b =
-                static_cast<std::uint32_t>(entry.first & 0xffffffffu);
+            if (!m_Math.IsFinite(point))
+                return;
 
-            if (a >= nodes.size() || b >= nodes.size())
-                continue;
+            corners.push_back(point);
+        }
+    }
 
-            if (a < ringNodeCount || b < ringNodeCount)
-                continue;
+    const auto Corner = [&](int i, int j) -> const BpxPoint3d&
+    {
+        return corners[static_cast<std::size_t>(j * (base + 1) + i)];
+    };
 
-            if (m_Math.Distance(nodes[a].Point(), nodes[b].Point()) <= target)
-                continue;
+    double deviationU = 0.0;
+    double deviationV = 0.0;
 
-            // 平面路径的 NodeUV 是平面框架坐标而非曲面参数（BpxPlanarMesher
-            // 会把环节点 UV 换成投影坐标），直接拿 UV 中点去 surface.Value
-            // 会把新点放到错误位置甚至曲面外。统一走 3D 中点反投影。
-            const BpxPoint3d guess(
-                0.5 * (nodes[a].Point().X() + nodes[b].Point().X()),
-                0.5 * (nodes[a].Point().Y() + nodes[b].Point().Y()),
-                0.5 * (nodes[a].Point().Z() + nodes[b].Point().Z()));
+    for (int j = 0; j <= base; ++j)
+    {
+        for (int i = 0; i < base; ++i)
+        {
+            const BpxPoint3d mid =
+                surface.Value(u0 + du * (static_cast<double>(i) + 0.5),
+                              v0 + dv * static_cast<double>(j));
 
-            double midU = 0.0;
-            double midV = 0.0;
+            if (!m_Math.IsFinite(mid))
+                return;
 
-            if (!surface.Project(guess, midU, midV))
-                continue;
+            deviationU = std::max(
+                deviationU, m_Geometry.ChordDeviation(
+                                Corner(i, j), Corner(i + 1, j), mid));
+        }
+    }
 
-            const BpxPoint3d position = surface.Value(midU, midV);
+    for (int j = 0; j < base; ++j)
+    {
+        for (int i = 0; i <= base; ++i)
+        {
+            const BpxPoint3d mid =
+                surface.Value(u0 + du * static_cast<double>(i),
+                              v0 + dv * (static_cast<double>(j) + 0.5));
 
-            if (!m_Math.IsFinite(position))
+            if (!m_Math.IsFinite(mid))
+                return;
+
+            deviationV = std::max(
+                deviationV, m_Geometry.ChordDeviation(
+                                Corner(i, j), Corner(i, j + 1), mid));
+        }
+    }
+
+    const auto Required = [&](double deviation) -> int
+    {
+        if (!std::isfinite(deviation) || !(deviation > 0.0))
+            return base;
+
+        if (!(deflection > 1e-12))
+            return base * 4;
+
+        const int count = static_cast<int>(
+            std::ceil(1.15 * static_cast<double>(base) *
+                      std::sqrt(deviation / deflection)));
+
+        return std::max(base, std::min(48, count));
+    };
+
+    cellsU = Required(deviationU);
+    cellsV = Required(deviationV);
+}
+
+bool BpxFallbackMesher::BuildFullDevelopableStrip(
+    const BpxTpFace& face,
+    const BpxSurface3d& surface,
+    FaceData& data,
+    double u0, double u1,
+    double v0, double v1,
+    double linearDeflection) const
+{
+    if (!(u1 > u0) || !(v1 > v0))
+        return false;
+
+    const double scale = std::max({std::abs(u1 - u0), std::abs(v1 - v0),
+                                  std::abs(u0), std::abs(v0), 1.0});
+    bool straightU = false;
+    bool straightV = false;
+
+    if (!m_Traits.IsParameterDirectionStraight(
+            surface, u0, u1, v0, v1, scale, straightU, straightV) ||
+        straightU == straightV ||
+        !m_Traits.IsDevelopableSurface(surface, u0, u1, v0, v1, scale))
+    {
+        return false;
+    }
+
+    int cellsU = 8;
+    int cellsV = 8;
+    CurvatureCellCounts(surface, u0, u1, v0, v1, linearDeflection,
+                        cellsU, cellsV);
+
+    if (straightV)
+    {
+        const int segments = Segments(cellsU);
+        const bool periodic = surface.IsPeriodicU();
+        const int columns = periodic ? segments : segments + 1;
+
+        std::vector<std::uint32_t> bottom(columns);
+        std::vector<std::uint32_t> top(columns);
+
+        for (int i = 0; i < columns; ++i)
+        {
+            const double u =
+                u0 + (u1 - u0) * static_cast<double>(i) /
+                         static_cast<double>(segments);
+
+            bottom[i] = AddNode(surface, data, u, v0);
+            top[i] = AddNode(surface, data, u, v1);
+
+            if (bottom[i] == std::numeric_limits<std::uint32_t>::max() ||
+                top[i] == std::numeric_limits<std::uint32_t>::max())
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < segments; ++i)
+        {
+            const int next = (i + 1) % columns;
+            const double ua =
+                u0 + (u1 - u0) * static_cast<double>(i) /
+                         static_cast<double>(segments);
+            const double ub =
+                u0 + (u1 - u0) * static_cast<double>(i + 1) /
+                         static_cast<double>(segments);
+            const double centerU = 0.5 * (ua + ub);
+            const BpxVector3d reference = m_Math.NormalizedOrZero(
+                face.Normal(centerU, 0.5 * (v0 + v1)));
+
+            if (m_Math.Dot(reference, reference) <= 0.0)
+                return false;
+
+            m_TopologyOps.AppendTriangle(data.Mesh, bottom[i], bottom[next],
+                                         top[next], reference);
+            m_TopologyOps.AppendTriangle(data.Mesh, bottom[i], top[next],
+                                         top[i], reference);
+        }
+    }
+    else
+    {
+        const int segments = Segments(cellsV);
+        const bool periodic = surface.IsPeriodicV();
+        const int columns = periodic ? segments : segments + 1;
+
+        std::vector<std::uint32_t> low(columns);
+        std::vector<std::uint32_t> high(columns);
+
+        for (int i = 0; i < columns; ++i)
+        {
+            const double v =
+                v0 + (v1 - v0) * static_cast<double>(i) /
+                         static_cast<double>(segments);
+
+            low[i] = AddNode(surface, data, u0, v);
+            high[i] = AddNode(surface, data, u1, v);
+
+            if (low[i] == std::numeric_limits<std::uint32_t>::max() ||
+                high[i] == std::numeric_limits<std::uint32_t>::max())
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < segments; ++i)
+        {
+            const int next = (i + 1) % columns;
+            const double va =
+                v0 + (v1 - v0) * static_cast<double>(i) /
+                         static_cast<double>(segments);
+            const double vb =
+                v0 + (v1 - v0) * static_cast<double>(i + 1) /
+                         static_cast<double>(segments);
+            const double centerV = 0.5 * (va + vb);
+            const BpxVector3d reference = m_Math.NormalizedOrZero(
+                face.Normal(0.5 * (u0 + u1), centerV));
+
+            if (m_Math.Dot(reference, reference) <= 0.0)
+                return false;
+
+            m_TopologyOps.AppendTriangle(data.Mesh, low[i], high[i],
+                                         high[next], reference);
+            m_TopologyOps.AppendTriangle(data.Mesh, low[i], high[next],
+                                         low[next], reference);
+        }
+    }
+
+    if (data.Mesh.Triangles().empty())
+        return false;
+
+    m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
+    return true;
+}
+
+void BpxFallbackMesher::ExpandDomainFromWires(
+    const BpxTpFace& face,
+    const BpxSurface3d& surface,
+    double& uMin, double& uMax,
+    double& vMin, double& vMax) const
+{
+    double wireUMin = std::numeric_limits<double>::infinity();
+    double wireUMax = -wireUMin;
+    double wireVMin = wireUMin;
+    double wireVMax = -wireUMin;
+    bool valid = true;
+
+    const BpxTpWire& outerWire = face.OuterWire();
+    const int samplesPerEdge = 8;
+
+    for (std::size_t c = 0; c < outerWire.CoEdgeCount() && valid; ++c)
+    {
+        const BpxTpCoEdge& coEdge = outerWire.GetCoEdge(c);
+        const BpxTpEdge& edge = coEdge.GetEdge();
+        const bool sameSense = coEdge.Orientation() == edge.Orientation();
+        const double from =
+            sameSense ? edge.FirstParameter() : edge.LastParameter();
+        const double to =
+            sameSense ? edge.LastParameter() : edge.FirstParameter();
+
+        for (int k = 0; k <= samplesPerEdge; ++k)
+        {
+            const double parameter =
+                from + (to - from) *
+                           (static_cast<double>(k) /
+                            static_cast<double>(samplesPerEdge));
+
+            double u = 0.0;
+            double v = 0.0;
+
+            if (!surface.Project(edge.Curve().Value(parameter), u, v) ||
+                !std::isfinite(u) || !std::isfinite(v))
+            {
+                valid = false;
+                break;
+            }
+
+            wireUMin = std::min(wireUMin, u);
+            wireUMax = std::max(wireUMax, u);
+            wireVMin = std::min(wireVMin, v);
+            wireVMax = std::max(wireVMax, v);
+        }
+    }
+
+    if (!valid || !std::isfinite(wireUMin) || !std::isfinite(wireVMin))
+        return;
+
+    if (surface.IsPeriodicU())
+    {
+        const double width = uMax - uMin;
+        uMin = wireUMin;
+        uMax = uMin + width;
+    }
+    else
+    {
+        uMin = std::min(uMin, wireUMin);
+        uMax = std::max(uMax, wireUMax);
+    }
+
+    if (surface.IsPeriodicV())
+    {
+        const double width = vMax - vMin;
+        vMin = wireVMin;
+        vMax = vMin + width;
+    }
+    else
+    {
+        vMin = std::min(vMin, wireVMin);
+        vMax = std::max(vMax, wireVMax);
+    }
+}
+
+bool BpxFallbackMesher::BuildParametricFallback(
+    const BpxTpFace& face,
+    double linearDeflection,
+    double angularDeflection,
+    std::size_t maxTriangles,
+    FaceData& data) const
+{
+    const BpxSurface3d& surface = face.Surface();
+
+    data.Mesh.Clear();
+    data.NodeUV.clear();
+
+    double uMin = 0.0;
+    double uMax = 1.0;
+    double vMin = 0.0;
+    double vMax = 1.0;
+    surface.ParameterDomain(uMin, uMax, vMin, vMax);
+
+    if (!std::isfinite(uMin) || !std::isfinite(uMax) ||
+        !std::isfinite(vMin) || !std::isfinite(vMax) ||
+        !(uMax > uMin) || !(vMax > vMin))
+    {
+        data.Mesh.SetStatus(BpxMeshStatus::UnsupportedSurface);
+        return false;
+    }
+
+    ExpandDomainFromWires(face, surface, uMin, uMax, vMin, vMax);
+
+    if (!(uMax > uMin) || !(vMax > vMin))
+    {
+        data.Mesh.SetStatus(BpxMeshStatus::DegenerateBoundary);
+        return false;
+    }
+
+    if (BuildFullDevelopableStrip(face, surface, data, uMin, uMax, vMin, vMax,
+                                  linearDeflection))
+    {
+        m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+        m_TopologyOps.RefineTriangles(surface, data, linearDeflection,
+                                      false, maxTriangles, 0.0);
+        m_TriangulationOps.UnifyTriangleOrientation(data.Mesh);
+        m_TopologyOps.FinalizeNormals(data.Mesh);
+        BpxNsMeshDetail::BuildBoundaryEdges(data.Mesh);
+        data.Mesh.SetStatus(BpxMeshStatus::UntrimmedFallback);
+
+        return true;
+    }
+
+    const int resolution = CurvatureGridResolution(
+        surface, uMin, uMax, vMin, vMax, linearDeflection,
+        angularDeflection, 8, 128, maxTriangles);
+
+    const std::size_t columns = static_cast<std::size_t>(resolution) + 1;
+    std::vector<std::uint32_t> index(columns * columns,
+                                     std::numeric_limits<std::uint32_t>::max());
+
+    for (int i = 0; i <= resolution; ++i)
+    {
+        const double u = uMin + (uMax - uMin) *
+                                    (static_cast<double>(i) /
+                                     static_cast<double>(resolution));
+
+        for (int j = 0; j <= resolution; ++j)
+        {
+            const double v = vMin + (vMax - vMin) *
+                                        (static_cast<double>(j) /
+                                         static_cast<double>(resolution));
+
+            const BpxPoint3d point = surface.Value(u, v);
+
+            if (!m_Math.IsFinite(point))
                 continue;
 
             const std::uint32_t id =
                 static_cast<std::uint32_t>(data.Mesh.Nodes().size());
 
-            data.Mesh.Nodes().push_back(BpxMeshNode(position));
-            data.NodeUV.push_back(Point2d{midU, midV, id});
-
-            midpoints[entry.first] = id;
+            data.Mesh.Nodes().push_back(BpxMeshNode(point));
+            data.NodeUV.push_back(Point2d{u, v, id});
+            index[static_cast<std::size_t>(i) * columns +
+                  static_cast<std::size_t>(j)] = id;
         }
-
-        if (midpoints.empty())
-            break;
-
-        SplitMarkedEdges(data, triStart, midpoints);
-        changed = true;
     }
 
-    return changed;
+    for (int i = 0; i < resolution; ++i)
+    {
+        for (int j = 0; j < resolution; ++j)
+        {
+            const std::uint32_t a =
+                index[static_cast<std::size_t>(i) * columns +
+                      static_cast<std::size_t>(j)];
+            const std::uint32_t b =
+                index[static_cast<std::size_t>(i + 1) * columns +
+                      static_cast<std::size_t>(j)];
+            const std::uint32_t c =
+                index[static_cast<std::size_t>(i + 1) * columns +
+                      static_cast<std::size_t>(j + 1)];
+            const std::uint32_t d =
+                index[static_cast<std::size_t>(i) * columns +
+                      static_cast<std::size_t>(j + 1)];
+
+            if (a == std::numeric_limits<std::uint32_t>::max() ||
+                b == std::numeric_limits<std::uint32_t>::max() ||
+                c == std::numeric_limits<std::uint32_t>::max() ||
+                d == std::numeric_limits<std::uint32_t>::max())
+            {
+                continue;
+            }
+
+            const double uCenter =
+                uMin + (uMax - uMin) *
+                           ((static_cast<double>(i) + 0.5) /
+                            static_cast<double>(resolution));
+            const double vCenter =
+                vMin + (vMax - vMin) *
+                           ((static_cast<double>(j) + 0.5) /
+                            static_cast<double>(resolution));
+
+            const BpxVector3d reference =
+                m_Math.NormalizedOrZero(face.Normal(uCenter, vCenter));
+
+            m_TopologyOps.AppendTriangle(data.Mesh, a, b, c, reference);
+            m_TopologyOps.AppendTriangle(data.Mesh, a, c, d, reference);
+        }
+    }
+
+    if (data.Mesh.Triangles().empty())
+    {
+        data.Mesh.Clear();
+        data.Mesh.SetStatus(BpxMeshStatus::Empty);
+        return false;
+    }
+
+    m_TopologyOps.FillAnalyticNormals(surface, data.NodeUV, data.Mesh);
+    m_TopologyOps.DropDuplicateTriangles(data.Mesh);
+    m_TopologyOps.FinalizeNormals(data.Mesh);
+    BpxNsMeshDetail::BuildBoundaryEdges(data.Mesh);
+    data.Mesh.SetStatus(BpxMeshStatus::UntrimmedFallback);
+    return true;
 }
 
-}  // namespace bpx::mesh
+
+}  // namespace BpxNsMesh
+
+namespace BpxNsMeshDetail
+{
+bool BuildParametricFallback(
+    const BpxTpFace& face,
+    double linearDeflection,
+    BpxFaceMesh& mesh
+){
+    // 非平面/非圆柱曲面：整张参数 patch 的通用 fallback。此处不做线框裁剪，
+    // 目的是让 NURBS/Bézier/球/圆环/旋转面等产出几何，而不是静默空面。
+    double uMin = 0.0;
+    double uMax = 1.0;
+    double vMin = 0.0;
+    double vMax = 1.0;
+
+    face.Surface().ParameterDomain(uMin, uMax, vMin, vMax);
+
+    if (!std::isfinite(uMin) || !std::isfinite(uMax) ||
+        !std::isfinite(vMin) || !std::isfinite(vMax) ||
+        !(uMax > uMin) || !(vMax > vMin))
+    {
+        mesh.Status = BpxMeshStatus::UnsupportedSurface;
+        return false;
+    }
+
+    // 分辨率跟随线性容差（1/linearDeflection），夹到 [8,64]。
+    // 对 0.1 的默认容差得到 10×10 个格子；这是性能与可见质量的折中。
+    double requested = std::ceil(1.0 / linearDeflection);
+    int resolution = 64;
+
+    if (std::isfinite(requested))
+    {
+        resolution = static_cast<int>(
+            std::min(64.0, std::max(8.0, requested)));
+    }
+
+    const std::size_t columns =
+        static_cast<std::size_t>(resolution) + 1;
+    const std::size_t gridCount = columns * columns;
+
+    mesh.Nodes.clear();
+    mesh.Nodes.reserve(gridCount);
+
+    std::vector<unsigned char> valid(gridCount, 0);
+
+    const std::uint32_t invalidIndex =
+        std::numeric_limits<std::uint32_t>::max();
+
+    std::vector<std::uint32_t> nodeIndex(gridCount, invalidIndex);
+
+    for (int i = 0; i <= resolution; ++i)
+    {
+        const double u = uMin + (uMax - uMin) *
+            (static_cast<double>(i) / static_cast<double>(resolution));
+
+        for (int j = 0; j <= resolution; ++j)
+        {
+            const double v = vMin + (vMax - vMin) *
+                (static_cast<double>(j) /
+                 static_cast<double>(resolution));
+
+            const BpxPoint3d point = face.Surface().Value(u, v);
+
+            if (!std::isfinite(point.X()) ||
+                !std::isfinite(point.Y()) ||
+                !std::isfinite(point.Z()))
+            {
+                continue;
+            }
+
+            const std::size_t index =
+                static_cast<std::size_t>(i) * columns +
+                static_cast<std::size_t>(j);
+
+            valid[index] = 1;
+            nodeIndex[index] =
+                static_cast<std::uint32_t>(mesh.Nodes.size());
+            mesh.Nodes.push_back(point);
+        }
+    }
+
+    const auto appendTriangle = [&](std::uint32_t a,
+                                    std::uint32_t b,
+                                    std::uint32_t c,
+                                    const BpxVector3d& normal)
+    {
+        const BpxVector3d ab = Difference(mesh.Nodes[b], mesh.Nodes[a]);
+        const BpxVector3d ac = Difference(mesh.Nodes[c], mesh.Nodes[a]);
+
+        const BpxVector3d geometric(
+            ab.Y() * ac.Z() - ab.Z() * ac.Y(),
+            ab.Z() * ac.X() - ab.X() * ac.Z(),
+            ab.X() * ac.Y() - ab.Y() * ac.X());
+
+        const double areaSquared = Dot(geometric, geometric);
+
+        if (!std::isfinite(areaSquared) || !(areaSquared > 1e-24))
+            return;
+
+        if (Dot(geometric, normal) < 0.0)
+            std::swap(b, c);
+
+        mesh.Triangles.push_back(BpxMeshTriangle{a, b, c});
+    };
+
+    for (int i = 0; i < resolution; ++i)
+    {
+        const double uCenter = uMin + (uMax - uMin) *
+            ((static_cast<double>(i) + 0.5) /
+             static_cast<double>(resolution));
+
+        for (int j = 0; j < resolution; ++j)
+        {
+            const std::size_t i00 =
+                static_cast<std::size_t>(i) * columns +
+                static_cast<std::size_t>(j);
+            const std::size_t i10 =
+                static_cast<std::size_t>(i + 1) * columns +
+                static_cast<std::size_t>(j);
+            const std::size_t i01 =
+                static_cast<std::size_t>(i) * columns +
+                static_cast<std::size_t>(j + 1);
+            const std::size_t i11 =
+                static_cast<std::size_t>(i + 1) * columns +
+                static_cast<std::size_t>(j + 1);
+
+            if (valid[i00] == 0 || valid[i10] == 0 ||
+                valid[i01] == 0 || valid[i11] == 0)
+            {
+                continue;
+            }
+
+            const double vCenter = vMin + (vMax - vMin) *
+                ((static_cast<double>(j) + 0.5) /
+                 static_cast<double>(resolution));
+
+            const BpxVector3d normal = face.Normal(uCenter, vCenter);
+
+            appendTriangle(nodeIndex[i00], nodeIndex[i10],
+                           nodeIndex[i11], normal);
+            appendTriangle(nodeIndex[i00], nodeIndex[i11],
+                           nodeIndex[i01], normal);
+        }
+    }
+
+    if (mesh.Triangles.empty())
+    {
+        mesh.Nodes.clear();
+        mesh.Status = BpxMeshStatus::Empty;
+        return false;
+    }
+
+    mesh.Status = BpxMeshStatus::UntrimmedFallback;
+    return true;
+}
+}  // namespace BpxNsMeshDetail
 

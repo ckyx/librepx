@@ -24,6 +24,10 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 /// 创建上下文时的参数集合
 struct BpxGlContextOptions
@@ -87,7 +91,7 @@ public:
     void MakeCurrent();
 
     /// 现代 GL 入口点函数表，加载成功后才可调用
-    const bpxgl::GlFunctions& Functions() const;
+    const BpxNsVisual::GlFunctions& Functions() const;
 
     /// 驱动与版本信息，格式为厂商 / 渲染器 / 版本，用于日志与排障
     std::string DriverInfo() const;
@@ -102,4 +106,5 @@ private:
     std::unique_ptr<Impl> m_Impl;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_CONTEXT_H_INCLUDED

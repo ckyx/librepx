@@ -30,6 +30,10 @@
 #include "BpxCurve3d.h"
 #include "BpxPoint3d.h"
 #include "BpxVector3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxLine3d : public BpxCurve3d
 {
@@ -69,4 +73,5 @@ private:
     BpxVector3d m_Direction; ///< 方向向量（模长非零）
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_LINE3D_H_INCLUDED

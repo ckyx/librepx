@@ -6,6 +6,10 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxNurbsCurve2d::BpxNurbsCurve2d(
     const std::vector<BpxPoint2d>& controlPoints,
@@ -213,3 +217,5 @@ double BpxNurbsCurve2d::LastParameter() const noexcept
 {
     return m_Knots[m_ControlPoints.size()];
 }
+}  // namespace BpxNsGeometry
+

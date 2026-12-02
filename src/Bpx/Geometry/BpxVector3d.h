@@ -17,6 +17,10 @@
  */
 #ifndef BPX_GEOMETRY_VECTOR3D_H_INCLUDED
 #define BPX_GEOMETRY_VECTOR3D_H_INCLUDED
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxVector3d
 {
@@ -99,4 +103,5 @@ private:
     double m_Z;  ///< Z 分量
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_VECTOR3D_H_INCLUDED

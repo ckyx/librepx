@@ -1,15 +1,28 @@
 #include <gtest/gtest.h>
 
+#include "TestShapes.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
+
 #include "BpxSTEPParser.h"
 #include "BpxSTEPReader.h"
 #include "BpxSTEPSchema.h"
 #include "BpxSTEPWriter.h"
 #include "BpxTypedShape.h"
-#include "BpxCompoundMaker.h"
 #include "BpxCylinderSurface.h"
-#include "BpxEdgeMaker.h"
-#include "BpxExtruder.h"
-#include "BpxFaceMaker.h"
+#include "BpxMakeExtrusion.h"
 #include "BpxHandle.h"
 #include "BpxLine2d.h"
 #include "BpxLine3d.h"
@@ -17,15 +30,11 @@
 #include "BpxNurbsCurve2d.h"
 #include "BpxNurbsSurface.h"
 #include "BpxPlaneSurface.h"
-#include "BpxShellMaker.h"
-#include "BpxSolidMaker.h"
 #include "BpxSphereSurface.h"
 #include "BpxTorusSurface.h"
 #include "BpxTpFace.h"
 #include "BpxTpStorage.h"
 #include "BpxTpVertex.h"
-#include "BpxVertexMaker.h"
-#include "BpxWireMaker.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -58,8 +67,8 @@ std::vector<std::vector<BpxPoint3d>> CubeFaceLoops()
 
 BpxShape MakeCubeSolid()
 {
-    BpxSolidMaker maker(CubeFaceLoops());
-    return maker.Shape();
+    BpxShape maker = MakeSolid(CubeFaceLoops());
+    return maker;
 }
 }  // namespace
 
@@ -306,8 +315,8 @@ TEST(BpxSTEP, UnitScaleOverrideWinsOverFileUnits)
 
 TEST(BpxSTEP, ShellRoundTrip)
 {
-    BpxShellMaker maker(CubeFaceLoops());
-    BpxShape source = maker.Shape();
+    BpxShape maker = MakeShell(CubeFaceLoops());
+    BpxShape source = maker;
     ASSERT_EQ(source.ShapeType(), BpxShapeType::Shell);
 
     BpxSTEPWriter writer;
@@ -328,28 +337,28 @@ BpxShape MakeSquareWire(const BpxPoint3d& p0,
                         const BpxPoint3d& p2,
                         const BpxPoint3d& p3)
 {
-    BpxVertexMaker v0(p0);
-    BpxVertexMaker v1(p1);
-    BpxVertexMaker v2(p2);
-    BpxVertexMaker v3(p3);
-    BpxEdgeMaker e01(v0.Shape(), v1.Shape(),
+    BpxShape v0 = MakeVertex(p0);
+    BpxShape v1 = MakeVertex(p1);
+    BpxShape v2 = MakeVertex(p2);
+    BpxShape v3 = MakeVertex(p3);
+    BpxShape e01 = MakeEdge(v0, v1,
                      BpxLine3d(p0, BpxVector3d(p1.X() - p0.X(),
                                                 p1.Y() - p0.Y(),
                                                 p1.Z() - p0.Z())), 0.0, 1.0);
-    BpxEdgeMaker e12(v1.Shape(), v2.Shape(),
+    BpxShape e12 = MakeEdge(v1, v2,
                      BpxLine3d(p1, BpxVector3d(p2.X() - p1.X(),
                                                 p2.Y() - p1.Y(),
                                                 p2.Z() - p1.Z())), 0.0, 1.0);
-    BpxEdgeMaker e23(v2.Shape(), v3.Shape(),
+    BpxShape e23 = MakeEdge(v2, v3,
                      BpxLine3d(p2, BpxVector3d(p3.X() - p2.X(),
                                                 p3.Y() - p2.Y(),
                                                 p3.Z() - p2.Z())), 0.0, 1.0);
-    BpxEdgeMaker e30(v3.Shape(), v0.Shape(),
+    BpxShape e30 = MakeEdge(v3, v0,
                      BpxLine3d(p3, BpxVector3d(p0.X() - p3.X(),
                                                 p0.Y() - p3.Y(),
                                                 p0.Z() - p3.Z())), 0.0, 1.0);
-    BpxWireMaker wire({e01.Shape(), e12.Shape(), e23.Shape(), e30.Shape()}, true);
-    return wire.Shape();
+    BpxShape wire = MakeWire({e01, e12, e23, e30}, true);
+    return wire;
 }
 
 TEST(BpxSTEP, WriterEmitsPcurvesForExtrudedSolid)
@@ -359,7 +368,7 @@ TEST(BpxSTEP, WriterEmitsPcurvesForExtrudedSolid)
         BpxPoint3d(10.0, 0.0, 0.0),
         BpxPoint3d(10.0, 20.0, 0.0),
         BpxPoint3d(0.0, 20.0, 0.0));
-    BpxExtruder extruder(profile, BpxVector3d(0.0, 0.0, 1.0), 5.0);
+    BpxMakeExtrusion extruder(profile, BpxVector3d(0.0, 0.0, 1.0), 5.0);
     const BpxResult<BpxSolid> solidResult = extruder.Make();
     ASSERT_TRUE(solidResult.IsOk());
 
@@ -498,9 +507,9 @@ BpxShape MakeNurbsSurfaceShell(
                                    BpxPoint3d(10.0, 0.0, 0.0),
                                    BpxPoint3d(10.0, 10.0, 0.0),
                                    BpxPoint3d(0.0, 10.0, 0.0));
-    BpxFaceMaker faceMaker(surface, wire);
-    BpxShellMaker shellMaker({faceMaker.Shape()});
-    return shellMaker.Shape();
+    BpxShape faceMaker = MakeFace(surface, wire);
+    BpxShape shellMaker = MakeShell({faceMaker});
+    return shellMaker;
 }
 
 BpxShape MakeNurbsEdgeShell(const std::vector<double>& weights =
@@ -511,36 +520,36 @@ BpxShape MakeNurbsEdgeShell(const std::vector<double>& weights =
     const BpxPoint3d p2(10.0, 10.0, 0.0);
     const BpxPoint3d p3(0.0, 10.0, 0.0);
 
-    BpxVertexMaker v0(p0);
-    BpxVertexMaker v1(p1);
-    BpxVertexMaker v2(p2);
-    BpxVertexMaker v3(p3);
+    BpxShape v0 = MakeVertex(p0);
+    BpxShape v1 = MakeVertex(p1);
+    BpxShape v2 = MakeVertex(p2);
+    BpxShape v3 = MakeVertex(p3);
 
     const std::vector<BpxPoint3d> controlPoints = {
         p0, BpxPoint3d(5.0, 4.0, 0.0), p1};
     const std::vector<double> knots = {0.0, 0.0, 0.0, 1.0, 1.0, 1.0};
     BpxNurbsCurve curve(controlPoints, weights, knots, 2);
 
-    BpxEdgeMaker e01(v0.Shape(), v1.Shape(), curve, 0.0, 1.0);
-    BpxEdgeMaker e12(v1.Shape(), v2.Shape(),
+    BpxShape e01 = MakeEdge(v0, v1, curve, 0.0, 1.0);
+    BpxShape e12 = MakeEdge(v1, v2,
                      BpxLine3d(p1, BpxVector3d(p2.X() - p1.X(),
                                                 p2.Y() - p1.Y(),
                                                 p2.Z() - p1.Z())), 0.0, 1.0);
-    BpxEdgeMaker e23(v2.Shape(), v3.Shape(),
+    BpxShape e23 = MakeEdge(v2, v3,
                      BpxLine3d(p2, BpxVector3d(p3.X() - p2.X(),
                                                 p3.Y() - p2.Y(),
                                                 p3.Z() - p2.Z())), 0.0, 1.0);
-    BpxEdgeMaker e30(v3.Shape(), v0.Shape(),
+    BpxShape e30 = MakeEdge(v3, v0,
                      BpxLine3d(p3, BpxVector3d(p0.X() - p3.X(),
                                                 p0.Y() - p3.Y(),
                                                 p0.Z() - p3.Z())), 0.0, 1.0);
 
-    BpxWireMaker wire({e01.Shape(), e12.Shape(), e23.Shape(), e30.Shape()}, true);
+    BpxShape wire = MakeWire({e01, e12, e23, e30}, true);
     BpxHandle<BpxSurface3d> surface = BpxMakeHandle<BpxPlaneSurface>(
         p0, BpxVector3d(1.0, 0.0, 0.0), BpxVector3d(0.0, 1.0, 0.0));
-    BpxFaceMaker faceMaker(surface, wire.Shape());
-    BpxShellMaker shellMaker({faceMaker.Shape()});
-    return shellMaker.Shape();
+    BpxShape faceMaker = MakeFace(surface, wire);
+    BpxShape shellMaker = MakeShell({faceMaker});
+    return shellMaker;
 }
 
 BpxShape MakeAnalyticSurfaceShell()
@@ -550,28 +559,28 @@ BpxShape MakeAnalyticSurfaceShell()
                                    BpxPoint3d(10.0, 10.0, 0.0),
                                    BpxPoint3d(0.0, 10.0, 0.0));
 
-    BpxFaceMaker planeFace(
-        BpxMakeHandle<BpxPlaneSurface>(BpxPoint3d(0.0, 0.0, 0.0),
+    BpxShape planeFace = MakeFace
+        (BpxMakeHandle<BpxPlaneSurface>(BpxPoint3d(0.0, 0.0, 0.0),
                                         BpxVector3d(1.0, 0.0, 0.0),
                                         BpxVector3d(0.0, 1.0, 0.0)),
         wire);
-    BpxFaceMaker cylinderFace(
-        BpxMakeHandle<BpxCylinderSurface>(BpxPoint3d(0.0, 0.0, 0.0),
+    BpxShape cylinderFace = MakeFace
+        (BpxMakeHandle<BpxCylinderSurface>(BpxPoint3d(0.0, 0.0, 0.0),
                                           BpxVector3d(0.0, 0.0, 1.0),
                                           10.0),
         wire);
-    BpxFaceMaker sphereFace(
-        BpxMakeHandle<BpxSphereSurface>(BpxPoint3d(0.0, 0.0, 0.0), 10.0),
+    BpxShape sphereFace = MakeFace
+        (BpxMakeHandle<BpxSphereSurface>(BpxPoint3d(0.0, 0.0, 0.0), 10.0),
         wire);
-    BpxFaceMaker torusFace(
-        BpxMakeHandle<BpxTorusSurface>(BpxPoint3d(0.0, 0.0, 0.0),
+    BpxShape torusFace = MakeFace
+        (BpxMakeHandle<BpxTorusSurface>(BpxPoint3d(0.0, 0.0, 0.0),
                                         BpxVector3d(0.0, 0.0, 1.0),
                                         10.0, 2.0),
         wire);
 
-    BpxShellMaker shellMaker({planeFace.Shape(), cylinderFace.Shape(),
-                               sphereFace.Shape(), torusFace.Shape()});
-    return shellMaker.Shape();
+    BpxShape shellMaker = MakeShell({planeFace, cylinderFace,
+                               sphereFace, torusFace});
+    return shellMaker;
 }
 }  // namespace
 
@@ -708,10 +717,10 @@ TEST(BpxSTEP, AnalyticSurfaceRoundTrip)
 
 TEST(BpxSTEP, MultipleRootsBecomeCompound)
 {
-    BpxSolidMaker first(CubeFaceLoops());
-    BpxSolidMaker second(CubeFaceLoops());
-    BpxCompoundMaker maker({first.Shape(), second.Shape()});
-    BpxShape source = maker.Shape();
+    BpxShape first = MakeSolid(CubeFaceLoops());
+    BpxShape second = MakeSolid(CubeFaceLoops());
+    BpxShape maker = MakeCompound({first, second});
+    BpxShape source = maker;
     ASSERT_EQ(source.ShapeType(), BpxShapeType::Compound);
 
     BpxSTEPWriter writer;
@@ -730,12 +739,12 @@ TEST(BpxSTEP, MultipleRootsBecomeCompound)
 
 TEST(BpxSTEP, MultipleRootsCanReturnFirstWhenWrappingDisabled)
 {
-    BpxSolidMaker first(CubeFaceLoops());
-    BpxSolidMaker second(CubeFaceLoops());
-    BpxCompoundMaker maker({first.Shape(), second.Shape()});
+    BpxShape first = MakeSolid(CubeFaceLoops());
+    BpxShape second = MakeSolid(CubeFaceLoops());
+    BpxShape maker = MakeCompound({first, second});
 
     BpxSTEPWriter writer;
-    BpxResult<std::string> text = writer.WriteString(maker.Shape());
+    BpxResult<std::string> text = writer.WriteString(maker);
     ASSERT_TRUE(text.IsOk()) << writer.Log().ToString();
 
     BpxSTEPReaderOptions options;

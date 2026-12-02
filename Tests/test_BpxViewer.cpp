@@ -11,6 +11,20 @@
 //==============================================================================
 #include <gtest/gtest.h>
 
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+
 #include "BpxLine3d.h"
 #include "BpxPlaneSurface.h"
 #include "BpxPoint3d.h"
@@ -132,7 +146,7 @@ TEST(ViewerWindow, RenderWireOnce_DrawsWithoutBlocking)
     BpxTpFace& face = BuildRectangleFace(storage);
 
     // 面数据同时带外环折线与三角网格，这里只关心「能画出线」也不出错
-    BpxVisualShape shape(&face.OuterWire(), 8);
+    BpxVShape shape(&face.OuterWire(), 8);
 
     BpxViewerOptions options;
     options.Context.Visible = false;
@@ -159,11 +173,11 @@ TEST(ViewerWindow, RenderShapeOnce_DrawsSolidFaces)
     BpxTpStorage storage;
     BpxTpFace& face = BuildRectangleFace(storage);
 
-    BpxVisualShape shape(&face, 8);
+    BpxVShape shape(&face, 8);
 
     // 一个矩形面应当被切成两个三角形
-    ASSERT_TRUE(shape.Mesh.HasGeometry);
-    ASSERT_EQ(shape.Mesh.TriangleCount(), 2u);
+    ASSERT_TRUE(shape.Mesh().HasGeometry());
+    ASSERT_EQ(shape.Mesh().TriangleCount(), 2u);
 
     BpxViewerOptions options;
     options.Context.Visible = false;

@@ -42,6 +42,10 @@
 
 #include <cstddef>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxBezierSurface final : public BpxSurface3d
 {
@@ -112,4 +116,5 @@ private:
     std::vector<std::vector<BpxPoint3d>> m_ControlNet;  ///< 控制网，行=u、列=v
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_BEZIERSURFACE_H_INCLUDED

@@ -6,9 +6,11 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include "BpxNs.h"
 
-namespace BpxSTEPUtil
+namespace BpxNsIo
 {
+
     std::string Trim(const std::string& text)
     {
         const auto begin = text.find_first_not_of(" \t\r\n");
@@ -106,4 +108,5 @@ namespace BpxSTEPUtil
         stream << std::put_time(&local, "%Y-%m-%dT%H:%M:%S");
         return stream.str();
     }
-}
+}  // namespace BpxNsIo
+

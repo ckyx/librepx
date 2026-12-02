@@ -91,24 +91,24 @@
 
 ```cpp
 #include "BpxCylinderSurface.h"
-#include "BpxFaceMaker.h"
-#include "BpxWireMaker.h"
+#include "BpxTpStorage.h"
+#include "BpxTpStorage.h"
 
-BpxWireMaker wireMaker(
+BpxTpStorage::CreateWire wireMaker(
     {BpxPoint3d(0.0, 0.0, 0.0), BpxPoint3d(1.0, 0.0, 0.0),
      BpxPoint3d(1.0, 1.0, 0.0), BpxPoint3d(0.0, 1.0, 0.0)}, true);
 
-BpxFaceMaker faceMaker(
+BpxTpStorage::CreateFace faceMaker(
     BpxMakeHandle<BpxCylinderSurface>(
         BpxPoint3d(0.0, 0.0, 0.0), BpxVector3d(0.0, 0.0, 1.0), 2.0),
     wireMaker.Make().Value());
 
 BpxShape face = faceMaker.Make().Value();
-BpxVisualShape visual(face, 16, 0.1);   // 非平面面按参数域采样
+BpxVShape visual(face, 16, 0.1);   // 非平面面按参数域采样
 ```
 
-注意：`BpxFaceMaker` 只要求外环闭合；圆柱/球等非平面面在可视化时走**整张参数 patch**，
-线框裁剪不参与三角化（见 [BpxVisualShape.md](BpxVisualShape.md)）。
+注意：`BpxTpStorage::CreateFace` 只要求外环闭合；圆柱/球等非平面面在可视化时走**整张参数 patch**，
+线框裁剪不参与三角化（见 [BpxVShape.md](BpxVShape.md)）。
 
 ## 测试覆盖摘要
 

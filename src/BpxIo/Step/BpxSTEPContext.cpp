@@ -1,4 +1,8 @@
 #include "BpxSTEPContext.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 void BpxSTEPContext::Clear()
 {
@@ -58,3 +62,5 @@ const std::unordered_map<BpxId, BpxSTEPEntity>& BpxSTEPContext::Entities() const
 {
     return m_Entities;
 }
+}  // namespace BpxNsIo
+

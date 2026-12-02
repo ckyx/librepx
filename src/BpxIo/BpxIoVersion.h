@@ -6,9 +6,11 @@
 //==============================================================================
 #ifndef BPX_IO_IOVERSION_H_INCLUDED
 #define BPX_IO_IOVERSION_H_INCLUDED
+#include "BpxNs.h"
 
-namespace librepx
+namespace BpxNsIo
 {
+
     //--------------------------------------------------------------------------
     // BpxIoVersion
     //   交换模块的静态版本信息，不持有任何状态。
@@ -22,6 +24,6 @@ namespace librepx
         // 版本号，形如 0.1.0，取自工程版本
         static const char* Text();
     };
-}
 
+}  // namespace BpxNsIo
 #endif

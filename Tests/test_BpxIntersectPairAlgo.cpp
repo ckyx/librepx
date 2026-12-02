@@ -10,6 +10,20 @@
  *   3. 诊断字段要能把「种子为什么只剩这么几个」解释清楚。
  */
 #include "BpxIntersectPairAlgo.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxIntersectSupportAlgo.h"
 #include "BpxFFIntersectAlgo.h"
 #include "BpxHandle.h"
@@ -59,7 +73,7 @@ TEST(IntersectPair, PA01OverlappingBoxesArePaired)
     boxes.push_back(MakeBox(0.0, 2.0, 0.0, 2.0, 0.0, 2.0));
     boxes.push_back(MakeBox(1.0, 3.0, 1.0, 3.0, 1.0, 3.0));
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(boxes);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(boxes);
 
     ASSERT_EQ(result.Pairs.size(), 1u);
     EXPECT_TRUE(HasPair(result, 0, 1));
@@ -76,7 +90,7 @@ TEST(IntersectPair, PA02SeparatedBoxesAreNotPaired)
     boxes.push_back(MakeBox(0.0, 1.0, 5.0, 6.0, 0.0, 1.0));  // X 重叠、Y 分离
     boxes.push_back(MakeBox(0.0, 1.0, 0.0, 1.0, 5.0, 6.0));  // X/Y 重叠、Z 分离
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(boxes);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(boxes);
 
     EXPECT_TRUE(result.Pairs.empty());
     // 后两个盒在 X 上确实有重叠，所以被 Y/Z 判据剔除：证明扫掠不是只按 X
@@ -91,12 +105,12 @@ TEST(IntersectPair, PA03MarginBridgesTouchingBoxes)
     boxes.push_back(MakeBox(0.0, 1.0, 0.0, 1.0, 0.0, 1.0));
     boxes.push_back(MakeBox(1.5, 2.5, 0.0, 1.0, 0.0, 1.0));
 
-    EXPECT_TRUE(BpxIntersectPairAlgo(boxes).Pairs.empty());
+    EXPECT_TRUE(BpxIntersectPairAlgo::Compute(boxes).Pairs.empty());
 
     BpxIntersectPairOptions options;
     options.Margin = 0.6;
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(boxes, options);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(boxes, options);
     ASSERT_EQ(result.Pairs.size(), 1u);
     EXPECT_TRUE(HasPair(result, 0, 1));
 }
@@ -108,7 +122,7 @@ TEST(IntersectPair, PA04InvalidBoxIsCountedAndSkipped)
     boxes.push_back(BpxSurfacePatchBox{});  // 无效：Valid == false
     boxes.push_back(MakeBox(0.2, 1.2, 0.2, 1.2, 0.2, 1.2));
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(boxes);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(boxes);
 
     EXPECT_EQ(result.InvalidCount, 1u);
     EXPECT_EQ(result.Pairs.size(), 1u);
@@ -122,7 +136,7 @@ TEST(IntersectPair, PA05MaxPairsTruncates)
     BpxIntersectPairOptions options;
     options.MaxPairs = 3;
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(boxes, options);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(boxes, options);
 
     EXPECT_EQ(result.Pairs.size(), 3u);
     EXPECT_TRUE(result.Truncated);
@@ -147,11 +161,11 @@ TEST(IntersectPair, PA06PatchOverloadPairsIntersectingPlanes)
                                        BpxVector3d(0.0, 1.0, 0.0));
 
     std::vector<BpxSurfacePatch> patches;
-    patches.push_back(BpxSurfacePatchFromDomainAlgo(first));
-    patches.push_back(BpxSurfacePatchFromDomainAlgo(second));
-    patches.push_back(BpxSurfacePatchFromDomainAlgo(far));
+    patches.push_back(BpxIntersectSupportAlgo::PatchFromDomain(first));
+    patches.push_back(BpxIntersectSupportAlgo::PatchFromDomain(second));
+    patches.push_back(BpxIntersectSupportAlgo::PatchFromDomain(far));
 
-    const BpxIntersectPairResult result = BpxIntersectPairAlgo(patches);
+    const BpxIntersectPairResult result = BpxIntersectPairAlgo::Compute(patches);
 
     ASSERT_EQ(result.Pairs.size(), 1u);
     EXPECT_TRUE(HasPair(result, 0, 1));
@@ -165,11 +179,11 @@ TEST(IntersectPair, PS01WarmStartMatchesColdProjection)
     const BpxPoint3d point(1.0, 2.0, 4.0);
 
     const BpxSurfacePointProjection cold =
-        BpxProjectPointOnSurfaceAlgo(*sphere, point);
+        BpxIntersectSupportAlgo::ProjectPoint(*sphere, point);
 
     // 用一个不算离谱的初值热启动：结果必须落在同一个垂足上
     const BpxSurfacePointProjection warm =
-        BpxProjectPointOnSurfaceAlgo(*sphere, point, 0.4, 0.6);
+        BpxIntersectSupportAlgo::ProjectPoint(*sphere, point, 0.4, 0.6);
 
     ASSERT_TRUE(cold.Valid);
     ASSERT_TRUE(warm.Valid);
@@ -188,10 +202,10 @@ TEST(IntersectPair, PS02WarmStartFallsBackOnInvalidGuess)
     const BpxPoint3d point(1.0, 2.0, 4.0);
 
     const BpxSurfacePointProjection cold =
-        BpxProjectPointOnSurfaceAlgo(*sphere, point);
+        BpxIntersectSupportAlgo::ProjectPoint(*sphere, point);
 
     const BpxSurfacePointProjection fallback =
-        BpxProjectPointOnSurfaceAlgo(*sphere, point,
+        BpxIntersectSupportAlgo::ProjectPoint(*sphere, point,
                                      std::nan(""), std::nan(""));
 
     ASSERT_TRUE(fallback.Valid);

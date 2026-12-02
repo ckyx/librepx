@@ -42,6 +42,10 @@
 #define BPX_COMMON_REFCOUNTED_H_INCLUDED
 
 #include <atomic>
+#include "BpxNs.h"
+
+namespace BpxNsFoundation
+{
 
 class BpxRefCounted
 {
@@ -81,4 +85,5 @@ private:
     mutable std::atomic<long> m_RefCount{0};   ///< 0 表示尚未被任何句柄接管
 };
 
+}  // namespace BpxNsFoundation
 #endif // BPX_COMMON_REFCOUNTED_H_INCLUDED

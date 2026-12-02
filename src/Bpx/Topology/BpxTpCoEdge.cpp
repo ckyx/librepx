@@ -5,6 +5,10 @@
 
 #include <cstdint>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 BpxTpCoEdge::BpxTpCoEdge(
     BpxId id,
@@ -105,3 +109,5 @@ const BpxCurve2d* BpxTpCoEdge::PCurve() const noexcept
 {
     return m_PCurve.Get();
 }
+}  // namespace BpxNsTopology
+

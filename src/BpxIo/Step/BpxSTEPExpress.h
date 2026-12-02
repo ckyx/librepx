@@ -7,9 +7,11 @@
 #define BPX_IO_STEP_EXPRESS_H_INCLUDED
 
 #include <string>
+#include "BpxNs.h"
 
-namespace BpxSTEPExpress
+namespace BpxNsIo
 {
+
     bool IsTopologyEntity(const std::string& type);
     bool IsGeometryEntity(const std::string& type);
     bool IsCurveEntity(const std::string& type);
@@ -17,6 +19,6 @@ namespace BpxSTEPExpress
     bool IsShapeRepresentation(const std::string& type);
     bool IsSolidEntity(const std::string& type);
     bool IsShellEntity(const std::string& type);
-}
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_EXPRESS_H_INCLUDED

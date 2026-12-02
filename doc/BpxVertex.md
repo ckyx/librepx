@@ -3,7 +3,7 @@
 - 类型化句柄 `src/Bpx/Shape/BpxVertex.h`
 - 数据实体 `src/Bpx/Topology/BpxTpVertex.h` / `.cpp`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxVertex.cpp`、`Tests/test_BpxMakers.cpp`、`Tests/test_BpxShape.cpp`
+- 测试 `Tests/test_BpxVertex.cpp`、`Tests/test_BpxShape.cpp`（构造走 `BpxTpStorage::CreateVertex`）
 
 ## 两层类型
 
@@ -39,7 +39,7 @@
 
 ## 创建与所有权
 
-- 顶层建模：`BpxVertexMaker(point)`，结果用 `Shape()` 取 `BpxShape`，或 `BpxVertex(shape)` 包成类型化句柄。
+- 顶层建模：`BpxTpStorage::CreateVertex(point)`，结果用 `Shape()` 取 `BpxShape`，或 `BpxVertex(shape)` 包成类型化句柄。
 - 内部创建：`BpxTpStorage::CreateVertex(point)` 指派 Id 和图令牌，返回 `BpxTpVertex&`。
 - 顶点被边持有时，边持有 `BpxHandle<BpxTpVertex>`，顶点随边存活；没有裸指针引用路径。
   借用只用于测试夹具的 `const BpxTpVertex&` 重载。
@@ -47,7 +47,7 @@
 ## 用法
 
 ```cpp
-BpxVertexMaker maker(BpxPoint3d(10.0, 0.0, 0.0));
+BpxTpStorage::CreateVertex maker(BpxPoint3d(10.0, 0.0, 0.0));
 BpxResult<BpxShape> result = maker.Make();
 if (result.IsOk())
 {
@@ -61,7 +61,7 @@ if (result.IsOk())
 ```cpp
 BpxTpStorage storage;
 BpxTpVertex& vertex = storage.CreateVertex(BpxPoint3d(1.0, 2.0, 3.0));
-// 内部路径返回数据实体引用；顶层建模请用 BpxVertexMaker / BpxVertex 句柄。
+// 内部路径返回数据实体引用；顶层建模请用 BpxTpStorage::CreateVertex / BpxVertex 句柄。
 ```
 
 `IsSame` 跨图按令牌区分：两个图里各自 Id 为 1 的顶点不是同一实体。

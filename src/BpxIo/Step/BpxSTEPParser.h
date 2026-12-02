@@ -11,6 +11,10 @@
 
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPParser
 {
@@ -38,4 +42,5 @@ private:
     std::size_t m_Position = 0;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_PARSER_H_INCLUDED

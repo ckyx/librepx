@@ -20,7 +20,7 @@
 | `static const char* Name()` | `"bpx.io"` | 模块标识，固定值 |
 | `static const char* Text()` | 形如 `"0.1.0"` | 版本号，取自工程版本 |
 
-两个函数都在 `namespace librepx` 内声明，实现在 `BpxIoVersion.cpp`。
+两个函数都在 `namespace BpxNsIo` 内声明，实现在 `BpxIoVersion.cpp`。
 
 ## 类型契约
 

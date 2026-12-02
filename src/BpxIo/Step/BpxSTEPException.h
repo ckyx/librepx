@@ -11,6 +11,10 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 class BpxSTEPException : public std::runtime_error
 {
@@ -73,4 +77,5 @@ private:
     BpxId m_EntityId = 0;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_EXCEPTION_H_INCLUDED

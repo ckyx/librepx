@@ -1,5 +1,9 @@
 
 #include "BpxTpGraph.h"
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 BpxTpGraph::BpxTpGraph(BpxTolerance tolerance)
     : m_Storage(tolerance)
@@ -30,3 +34,5 @@ bool BpxTpGraph::IsEmpty() const noexcept
 {
     return m_Storage.IsEmpty();
 }
+}  // namespace BpxNsShape
+

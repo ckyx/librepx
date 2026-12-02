@@ -1,4 +1,18 @@
 #include "BpxConeSurface.h"
+
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
 #include "BpxCylinderSurface.h"
 #include "BpxSurfaceDerivativeAlgo.h"
 
@@ -41,7 +55,7 @@ TEST(BpxConeSurface, ParameterizationAndNormalAreAnalytic)
         EXPECT_NEAR(point.Z(), origin.Z() + v, 1e-9);
 
         const BpxSurfaceDerivative derivative =
-            BpxSurfaceDerivativeAlgo(cone, u, v);
+            BpxSurfaceDerivativeAlgo::Evaluate(cone, u, v);
 
         ASSERT_TRUE(derivative.Valid);
         ASSERT_TRUE(derivative.Analytic);

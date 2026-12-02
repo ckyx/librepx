@@ -1,4 +1,8 @@
 #include "BpxSTEPExpress.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -15,8 +19,6 @@ namespace
     }
 }
 
-namespace BpxSTEPExpress
-{
     bool IsTopologyEntity(const std::string& type)
     {
         static const char* const names[] = {
@@ -78,4 +80,5 @@ namespace BpxSTEPExpress
         };
         return Matches(type, names, sizeof(names) / sizeof(names[0]));
     }
-}
+}  // namespace BpxNsIo
+

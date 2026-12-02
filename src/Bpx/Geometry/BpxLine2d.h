@@ -12,6 +12,10 @@
 
 #include "BpxCurve2d.h"
 #include "BpxPoint2d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxLine2d final : public BpxCurve2d
 {
@@ -40,4 +44,5 @@ private:
     double m_DV;
 };
 
+}  // namespace BpxNsGeometry
 #endif // BPX_GEOMETRY_LINE2D_H_INCLUDED

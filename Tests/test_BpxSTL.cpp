@@ -3,17 +3,33 @@
  * @brief   STL 读写（二进制 / ASCII / 自动判定 / 错误通道 / 形状入口）
  */
 #include "BpxSTLOptions.h"
+
+#include "TestShapes.h"
+#include "BpxTypedShape.h"
+#include "BpxNs.h"
+
+// 全库类型都在 BpxNs<模块名> 命名空间里，用例里直接用短名
+using namespace BpxNsFoundation;
+using namespace BpxNsMath;
+using namespace BpxNsGeometry;
+using namespace BpxNsShape;
+using namespace BpxNsTopology;
+using namespace BpxNsMesh;
+using namespace BpxNsModeling;
+using namespace BpxNsAlgorithms;
+using namespace BpxNsIo;
+using namespace BpxNsVisual;
+using namespace TestShapes;
 #include "BpxSTLReader.h"
 #include "BpxSTLWriter.h"
 
 #include "BpxMesh.h"
-#include "BpxMeshNode.h"
-#include "BpxMeshNormal.h"
-#include "BpxMeshStatus.h"
-#include "BpxMeshTriangle.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxShape.h"
 
-#include "BpxFaceMaker.h"
 
 #include <gtest/gtest.h>
 
@@ -308,11 +324,9 @@ TEST(STL_08_ShapeToMesh, PlanarFaceBecomesTwoTriangles)
         BpxPoint3d(10.0, 10.0, 0.0),
         BpxPoint3d(0.0, 10.0, 0.0)};
 
-    BpxFaceMaker faceMaker(quad);
-    BpxResult<BpxFace> face = faceMaker.Make();
-    ASSERT_TRUE(face.IsOk()) << BpxStatusMessage(face.Status());
-
-    BpxShape faceShape = faceMaker.Shape();
+    BpxShape faceShape = MakePlanarFace(quad);
+    BpxFace face(faceShape);
+    ASSERT_TRUE(face);
     BpxSTLWriterOptions options;
     options.Format = BpxSTLFormat::Binary;
     options.SegmentsPerEdge = 16;

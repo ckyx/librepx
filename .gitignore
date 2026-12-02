@@ -46,6 +46,16 @@ cmake-build-*/
 # Binary output
 bin/
 _out/
+out/
+
+# Image
+*.png
+*.jpg
+*.jpeg
+*.bmp
+
+*.txt
+*.log
 
 # CMake generated files
 CMakeFiles/

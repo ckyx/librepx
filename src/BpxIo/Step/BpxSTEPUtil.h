@@ -7,9 +7,11 @@
 #define BPX_IO_STEP_UTIL_H_INCLUDED
 
 #include <string>
+#include "BpxNs.h"
 
-namespace BpxSTEPUtil
+namespace BpxNsIo
 {
+
     std::string Trim(const std::string& text);
     std::string ToUpper(const std::string& text);
     std::string ToLower(const std::string& text);
@@ -19,6 +21,6 @@ namespace BpxSTEPUtil
     std::string FormatBool(bool value);
     std::string FormatString(const std::string& value);
     std::string TimestampNow();
-}
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STEP_UTIL_H_INCLUDED

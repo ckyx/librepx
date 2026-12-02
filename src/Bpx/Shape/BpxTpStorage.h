@@ -20,6 +20,10 @@
 #include <memory>
 #include <unordered_map>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsShape
+{
 
 class BpxTpStorage final
 {
@@ -234,4 +238,5 @@ private:
     BpxTolerance m_Tolerance;
 };
 
+}  // namespace BpxNsShape
 #endif // __BpxTopoStorage_H__

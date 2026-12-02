@@ -4,7 +4,7 @@
  * @ingroup GLViewer
  *
  * @details
- *   显示 BpxVisualShape 收集好的数据：边按参数域采样成折线，顶点画成方点，
+ *   显示 BpxVShape 收集好的数据：边按参数域采样成折线，顶点画成方点，
  *   面则按三角网格做明暗着色。相机为轨道式，左键拖动旋转，滚轮缩放，Esc 关闭窗口。
  *
  *   内部固定使用 3.3 core 管线：两个程序对象、四个顶点数组对象，
@@ -16,7 +16,7 @@
  *
  * @code
  *   BpxViewer viewer;
- *   BpxVisualShape shape(&solid);   // 顶点/边/环/面/壳/体都可以
+ *   BpxVShape shape(&solid);        // 顶点/边/环/面/壳/体都可以
  *   viewer.Display(shape);
  * @endcode
  *
@@ -28,11 +28,14 @@
 
 #include "BpxGlContext.h"
 #include "BpxMat4.h"
-#include "BpxMeshBuilder.h"
-#include "BpxVisualShape.h"
+#include "BpxVShape.h"
 
 #include <memory>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 /// 查看器外观与交互参数
 struct BpxViewerOptions
@@ -73,14 +76,14 @@ public:
      * @param shape 形状的可视化数据，只在调用期间读取（内存已在构造时复制）
      * @note  本函数阻塞，期间持续处理输入与重绘
      */
-    void Display(const BpxVisualShape& shape);
+    void Display(const BpxVShape& shape);
 
     /**
      * @brief 绘制一帧，不交换缓冲
      * @param shape 形状的可视化数据
      * @note  适合离屏渲染、自动化截图与逐帧驱动
      */
-    void RenderFrame(const BpxVisualShape& shape);
+    void RenderFrame(const BpxVShape& shape);
 
     /// 当前上下文，便于读取帧缓冲尺寸或驱动信息
     const BpxGlContext& Context() const;
@@ -95,10 +98,11 @@ private:
     struct Impl;
 
     BpxMat4 ComputeMvp() const;
-    void UploadShape(const BpxVisualShape& shape);
+    void UploadShape(const BpxVShape& shape);
     void DrawScene(bool withMesh);
 
     std::unique_ptr<Impl> m_Impl;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_VIEWER_H_INCLUDED

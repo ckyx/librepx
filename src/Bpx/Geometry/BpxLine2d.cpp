@@ -6,6 +6,10 @@
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxLine2d::BpxLine2d(const BpxPoint2d& origin, double du, double dv)
     : m_Origin(origin), m_DU(du), m_DV(dv)
@@ -45,3 +49,5 @@ double BpxLine2d::DV() const noexcept
 {
     return m_DV;
 }
+}  // namespace BpxNsGeometry
+

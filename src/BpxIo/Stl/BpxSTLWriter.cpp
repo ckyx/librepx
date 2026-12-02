@@ -5,9 +5,9 @@
 #include "BpxSTLWriter.h"
 
 #include "BpxIncrementalMesh.h"
-#include "BpxMeshNode.h"
-#include "BpxMeshNormal.h"
-#include "BpxMeshTriangle.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
+#include "BpxMesh.h"
 #include "BpxShape.h"
 #include "BpxTpCompound.h"
 #include "BpxTpFace.h"
@@ -24,6 +24,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 namespace
 {
@@ -149,10 +153,22 @@ bool CollectShape(const BpxTpShape& shape,
     {
         const auto* solid = dynamic_cast<const BpxTpSolid*>(&shape);
 
-        if (solid != nullptr && tessellator.Perform(solid->OuterShell()))
+        if (solid != nullptr)
         {
-            AppendMesh(target, tessellator.MergedMesh());
-            any = true;
+            // 外壳 + 全部内壳：薄壁件/带腔体零件只导外壳就少了一半的面
+            const auto AppendShell = [&](const BpxTpShell& shell)
+            {
+                if (tessellator.Perform(shell))
+                {
+                    AppendMesh(target, tessellator.MergedMesh());
+                    any = true;
+                }
+            };
+
+            AppendShell(solid->OuterShell());
+
+            for (std::size_t i = 0; i < solid->InnerShellCount(); ++i)
+                AppendShell(solid->GetInnerShell(i));
         }
 
         break;
@@ -191,20 +207,13 @@ bool CollectShape(const BpxTpShape& shape,
     return any;
 }
 
-/// 二进制正文：80 字节头 + uint32 面片数 + 每面片 50 字节
-std::string BuildBinary(const BpxMesh& mesh,
-                        const BpxSTLWriterOptions& options,
-                        BpxSTLLog& log)
+/// 可写出的面片下标：越界的三角直接排除，且**计数必须用排除后的数目**——
+/// 二进制 STL 的头部面片数是写死的，正文再少写几片，SolidWorks 会把尾部
+/// 当成半个面片读出乱码（表现为一片"空三角形"）。
+std::vector<std::size_t> FacetIndices(const BpxMesh& mesh, BpxSTLLog& log)
 {
-    const std::string headerText = "BpxSTLWriter " + options.SolidName;
-
-    std::string bytes(kBinaryHeaderBytes, '\0');
-
-    for (std::size_t i = 0; i < headerText.size() && i < kBinaryHeaderBytes; ++i)
-        bytes[i] = headerText[i];
-
-    const std::uint32_t count = static_cast<std::uint32_t>(mesh.Triangles().size());
-    bytes.append(reinterpret_cast<const char*>(&count), sizeof(count));
+    std::vector<std::size_t> indices;
+    indices.reserve(mesh.Triangles().size());
 
     for (std::size_t i = 0; i < mesh.Triangles().size(); ++i)
     {
@@ -217,6 +226,33 @@ std::string BuildBinary(const BpxMesh& mesh,
             log.Warning("skip triangle with out-of-range node index");
             continue;
         }
+
+        indices.push_back(i);
+    }
+
+    return indices;
+}
+
+/// 二进制正文：80 字节头 + uint32 面片数 + 每面片 50 字节
+std::string BuildBinary(const BpxMesh& mesh,
+                        const BpxSTLWriterOptions& options,
+                        BpxSTLLog& log)
+{
+    const std::string headerText = "BpxSTLWriter " + options.SolidName;
+
+    const std::vector<std::size_t> facets = FacetIndices(mesh, log);
+
+    std::string bytes(kBinaryHeaderBytes, '\0');
+
+    for (std::size_t i = 0; i < headerText.size() && i < kBinaryHeaderBytes; ++i)
+        bytes[i] = headerText[i];
+
+    const std::uint32_t count = static_cast<std::uint32_t>(facets.size());
+    bytes.append(reinterpret_cast<const char*>(&count), sizeof(count));
+
+    for (const std::size_t i : facets)
+    {
+        const BpxMeshTriangle& triangle = mesh.Triangles()[i];
 
         const BpxVector3d normal = FacetNormal(mesh, triangle, i);
 
@@ -253,17 +289,11 @@ std::string BuildAscii(const BpxMesh& mesh,
 
     text << "solid " << name << "\n";
 
-    for (std::size_t i = 0; i < mesh.Triangles().size(); ++i)
+    const std::vector<std::size_t> facets = FacetIndices(mesh, log);
+
+    for (const std::size_t i : facets)
     {
         const BpxMeshTriangle& triangle = mesh.Triangles()[i];
-
-        if (triangle.A >= mesh.Nodes().size() ||
-            triangle.B >= mesh.Nodes().size() ||
-            triangle.C >= mesh.Nodes().size())
-        {
-            log.Warning("skip triangle with out-of-range node index");
-            continue;
-        }
 
         const BpxVector3d normal = FacetNormal(mesh, triangle, i);
 
@@ -432,3 +462,5 @@ const BpxSTLWriterOptions& BpxSTLWriter::Options() const noexcept
 {
     return m_Options;
 }
+}  // namespace BpxNsIo
+

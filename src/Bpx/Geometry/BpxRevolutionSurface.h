@@ -34,6 +34,10 @@
 
 #include "BpxCurve3d.h"
 #include "BpxSurface3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxRevolutionSurface final : public BpxSurface3d
 {
@@ -106,4 +110,5 @@ private:
     BpxVector3d m_AxisDirection;      ///< 单位轴
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_REVOLUTIONSURFACE_H_INCLUDED

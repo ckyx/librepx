@@ -1,9 +1,13 @@
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include "BpxFacetRefiner.h"
 
 #include "BpxMeshDomain.h"
-#include "BpxMeshPredicates.h"
+#include "BpxMeshDomain.h"
 #include "BpxMeshRobust.h"
-#include "BpxMeshTriangulate.h"
+#include "BpxTriangulationOps.h"
 #include "BpxSurface3d.h"
 #include "BpxSurfaceDerivativeAlgo.h"
 #include "BpxTpFace.h"
@@ -13,24 +17,22 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "BpxNs.h"
 
-namespace bpx::mesh
+namespace BpxNsMesh
 {
-using detail::FaceData;
-using detail::Point2d;
-using detail::RefineTuning;
-using detail::RingData;
+
+using BpxNsMeshDetail::FaceData;
+using BpxNsMeshDetail::Point2d;
+using BpxNsMeshDetail::RefineTuning;
+using BpxNsMeshDetail::RingData;
 
 constexpr std::uint32_t kInvalidNode = 0xFFFFFFFFu;
-
-const std::vector<Point2d>& BpxFacetRefiner::StructureUvOf(
-    const RingData& ring) const
-{
-    return ring.StructureUV();
-}
 
 std::uint64_t BpxFacetRefiner::TriKey(std::uint32_t a,
                                       std::uint32_t b,
@@ -58,17 +60,25 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
     const BpxTpFace& face,
     FaceData& data,
     std::size_t triangleBegin,
-    const BpxFaceMeshOptions& options,
+    const BpxMeshOptions& options,
     BpxMeshStatus& status) const
 {
 
     status = BpxMeshStatus::TriangulationFailed;
 
+    const std::size_t entryTriangles = data.Mesh.Triangles().size();
+
+    const auto Trace = [&](const char* what)
+    {
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[refiner] %s tris=%zu\n", what,
+                         data.Mesh.Triangles().size() - entryTriangles);
+    };
+
     const auto Bail = [&](const char* why, double a = 0.0, double b = 0.0)
     {
-        (void)why;
-        (void)a;
-        (void)b;
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[refiner] bail=%s a=%.4f b=%.4f\n", why, a, b);
 
         return false;
     };
@@ -88,7 +98,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
     for (const RingData& ring : rings)
     {
-        const std::vector<Point2d>& uv = StructureUvOf(ring);
+        const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(ring);
 
         if (uv.size() != ring.Positions.size() || uv.size() < 3)
         {
@@ -119,7 +129,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
     // 那个周期副本上，三维点一个不变。
     if (rings.size() > 1 && (surface.IsPeriodicU() || surface.IsPeriodicV()))
     {
-        const std::vector<Point2d>& outerUv = StructureUvOf(rings.front());
+        const std::vector<Point2d>& outerUv = BpxNsMeshDetail::StructureUvOf(rings.front());
         double ouLo = outerUv.front().x;
         double ouHi = ouLo;
         double ovLo = outerUv.front().y;
@@ -169,7 +179,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
         for (std::size_t r = 1; r < rings.size(); ++r)
         {
-            const std::vector<Point2d>& uv = StructureUvOf(rings[r]);
+            const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(rings[r]);
 
             for (const Point2d& point : uv)
             {
@@ -186,7 +196,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
         for (std::size_t r = 1; r < rings.size(); ++r)
         {
-            const std::vector<Point2d>& uv = StructureUvOf(rings[r]);
+            const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(rings[r]);
 
             for (const Point2d& point : uv)
             {
@@ -253,8 +263,15 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
     {
         const double hMin = std::max(options.MinEdgeLength, 2e-3 * diagonal);
-        const double hMax =
+        double hMax =
             std::max(hMin, std::min(0.35 * diagonal, 2.5 * hBoundary));
+
+        // 整件元件尺寸（BpxIncrementalMesh 按整件包围盒算）是这块零件所有面
+        // 的公共密度上限：不封住它，自由曲面在曲率小的区域会按 hMax（面自身
+        // 对角线的 35%）出 10mm 级的大片，而旁边的柱面条带是 3mm 一格，
+        // 同一件零件上"大大小小"就是这么来的。
+        if (options.TargetEdgeLength > 0.0)
+            hMax = std::min(hMax, 1.5 * options.TargetEdgeLength);
         const double angleLimit =
             std::min(1.4, std::max(0.05, options.AngularDeflection));
 
@@ -267,7 +284,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
                 const double u = uMin + (uMax - uMin) * (i / 10.0);
                 const double v = vMin + (vMax - vMin) * (j / 10.0);
                 const BpxSurfaceDerivative derivative =
-                    BpxSurfaceDerivativeAlgo(surface, u, v);
+                    BpxSurfaceDerivativeAlgo::Evaluate(surface, u, v);
 
                 if (!derivative.Valid || !derivative.CurvatureValid)
                     continue;
@@ -319,7 +336,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
                 const double u = uMin + (uMax - uMin) * (i / 10.0);
                 const double v = vMin + (vMax - vMin) * (j / 10.0);
                 const BpxSurfaceDerivative derivative =
-                    BpxSurfaceDerivativeAlgo(surface, u, v);
+                    BpxSurfaceDerivativeAlgo::Evaluate(surface, u, v);
 
                 if (!derivative.Valid)
                     continue;
@@ -369,8 +386,11 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
     // 撒点间距在该方向放大 kDevelopableAspect 倍。
     double aspectU = 1.0;
     double aspectV = 1.0;
+    double turnU = 0.0;
+    double turnV = 0.0;
 
     {
+
         const double stepUBase = targetLength / medianU;
         const double stepVBase = targetLength / medianV;
         const double uStep = std::max((uMax - uMin) / 24.0,
@@ -378,8 +398,6 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
         const double vStep = std::max((vMax - vMin) / 24.0,
                                       std::min(stepVBase, (vMax - vMin) * 0.5));
 
-        double turnU = 0.0;
-        double turnV = 0.0;
         bool valid = true;
 
         for (int j = 0; j <= 4 && valid; ++j)
@@ -390,7 +408,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
                 const double v = vMin + (vMax - vMin) * (j / 4.0);
 
                 const BpxSurfaceDerivative centre =
-                    BpxSurfaceDerivativeAlgo(surface, u, v);
+                    BpxSurfaceDerivativeAlgo::Evaluate(surface, u, v);
 
                 if (!centre.Valid)
                 {
@@ -402,10 +420,10 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
                 const double vNext = std::min(vMax, v + vStep);
 
                 const BpxSurfaceDerivative alongU =
-                    BpxSurfaceDerivativeAlgo(surface, uNext, v);
+                    BpxSurfaceDerivativeAlgo::Evaluate(surface, uNext, v);
 
                 const BpxSurfaceDerivative alongV =
-                    BpxSurfaceDerivativeAlgo(surface, u, vNext);
+                    BpxSurfaceDerivativeAlgo::Evaluate(surface, u, vNext);
 
                 if (!alongU.Valid || !alongV.Valid)
                 {
@@ -450,17 +468,55 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
         }
     }
 
+    const std::vector<Point2d>& outerRing = BpxNsMeshDetail::StructureUvOf(rings.front());
+    std::vector<std::vector<Point2d>> holeRings;
+
+    for (std::size_t r = 1; r < rings.size(); ++r)
+        holeRings.push_back(BpxNsMeshDetail::StructureUvOf(rings[r]));
+
+    // 带裁剪孔的面不拉长格距：孔环本身按弦高采样，点距大约就是"等向格距"，
+    // 4:1 的长格会把孔周连成一圈放射状细长条（图 1 的观感）。等向格子 + 孔
+    // 内被删掉的格子，才是图 2 那种"正交格网 + 孔处局部三角化"。
+    if (!holeRings.empty())
+    {
+        aspectU = 1.0;
+        aspectV = 1.0;
+
+        // 带孔面：背景格网的格距必须与边界站距一致。边界站点是这张面**已经有**
+        // 的点，格网比它粗时格线永远穿不过边界点，孔周与母线处就只能靠三角化
+        // 硬接——这正是"面内方格和边界对不上、孔口一圈大小不一"的来源。
+        // 只封住种子格距，不动弦高/转角的细化口径（那是精度契约）。
+        // 只在"站距与当前格距同一档"时跟边界对齐：差得远（站距不足格距七成）
+        // 说明这张面的边界本身被孔环/接缝采得很密，硬压到站距会把格网密一档
+        // 半，被裁剪环切到的格子开始出薄片（complex16 端面 aspect 25 → 436）。
+        const double station = GridStationLengthOf(options);
+
+        if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            std::fprintf(stderr, "[refiner] target-raw=%.4f station=%.4f\n",
+                         targetLength, station);
+
+        if (station > 0.0 && targetLength > station &&
+            station >= 0.7 * targetLength)
+            targetLength = station;
+    }
+
     const double stepU = targetLength * aspectU / medianU;
     const double stepV = targetLength * aspectV / medianV;
 
     if (!(stepU > 0.0) || !(stepV > 0.0))
         return Bail("step", stepU, stepV);
 
-    const std::vector<Point2d>& outerRing = StructureUvOf(rings.front());
-    std::vector<std::vector<Point2d>> holeRings;
-
-    for (std::size_t r = 1; r < rings.size(); ++r)
-        holeRings.push_back(StructureUvOf(rings[r]));
+    // 走"规整格网"模式的条件：带裁剪孔、且格子在物理尺度上接近正方。
+    // 只有这种面才把点撒在格线交叉点上，并在 6.2 把干净格子改成"四角 + 一条
+    // 对角线"；柱面那种 4:1 的长条格仍按格心撒点交给 Delaunay（单斜线在长条
+    // 格里是一排斜虚线，观感反而更差）。
+    const double cellWidth = stepU * medianU;
+    const double cellHeight = stepV * medianV;
+    const double cellRatio =
+        cellWidth > 0.0 && cellHeight > 0.0
+            ? std::max(cellWidth / cellHeight, cellHeight / cellWidth)
+            : 1e9;
+    const bool structuredGrid = !holeRings.empty() && cellRatio <= 1.3;
 
     std::vector<std::array<double, 2>> scaled(native.size());
 
@@ -472,8 +528,8 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
     const double uvScale =
         std::max((uMax - uMin) * medianU, (vMax - vMin) * medianV);
-    const double lengthEps = detail::LengthEpsilon(std::max(uvScale, 1.0));
-    const double areaEps = detail::AreaEpsilon(std::max(uvScale, 1.0));
+    const double lengthEps = BpxNsMeshDetail::LengthEpsilon(std::max(uvScale, 1.0));
+    const double areaEps = BpxNsMeshDetail::AreaEpsilon(std::max(uvScale, 1.0));
 
     const auto Cross2 = [](const std::array<double, 2>& a,
                            const std::array<double, 2>& b,
@@ -488,6 +544,9 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
     std::size_t outside = 0;
     std::size_t nearBoundary = 0;
 
+    /// (i,j) → 格点节点；0xFFFFFFFF 表示该格点被裁掉
+    std::vector<std::uint32_t> lattice;
+
     // 4.1 播种：格心取点，剔掉落在孔里、以及贴着裁剪环的点
     {
         const double clearance = RefineTuning::SeedClearance * targetLength;
@@ -498,148 +557,272 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
         const std::size_t cellsV =
             static_cast<std::size_t>((vMax - vMin) / stepV) + 1;
 
-        // 周期 u 的裁剪面（圆柱斜切片等）边界上有等间距的 u 列。格心撒点
-        // 与这些列错开半格时，Delaunay 会跨两列连线，单三角形 u 跨度超过
-        // 一个边界格，肉眼看就是"斜着跨过柱面"。把内部种子对齐到边界列，
-        // 并只铺一行，既保住局部性又不把三角形数翻倍。
-        std::vector<double> alignedColumns;
-        // 只有周向尺度处处相同的周期面（圆柱类）才适合按边界列对齐；
-        // 锥面半径随 v 变化，单列撒点会把远端彻底漏掉，仍走曲率格心。
-        const bool alignedU =
-            surface.IsPeriodicU() && outerRing.size() >= 8 &&
-            scaleVariationU < 1.5;
-
-        if (alignedU)
+        /** 落一个格点：先判在域内、再判不贴环，然后才建节点 */
+        const auto insertSeed = [&](double u, double v) -> std::uint32_t
         {
-            alignedColumns.reserve(outerRing.size());
+            if (inserted >= maxSeeds)
+                return kInvalidNode;
 
-            for (const Point2d& point : outerRing)
-                alignedColumns.push_back(point.x);
-
-            std::sort(alignedColumns.begin(), alignedColumns.end());
-
-            const double columnTol = 1e-9 * std::max(1.0, uMax - uMin);
-            alignedColumns.erase(
-                std::unique(alignedColumns.begin(), alignedColumns.end(),
-                            [&](double a, double b)
-                            { return std::abs(a - b) <= columnTol; }),
-                alignedColumns.end());
-        }
-
-        // 隔列取点即可让相邻三角形最多跨两个边界格，恰好落在
-        // options.SegmentsPerEdge 给出的局部性上限内；逐列撒点会把
-        // 三角形数翻倍，超出显示网格的预算。
-        if (alignedU)
-        {
-            std::vector<double> strided;
-            strided.reserve((alignedColumns.size() + 1) / 2);
-
-            for (std::size_t i = 0; i < alignedColumns.size(); i += 2)
-                strided.push_back(alignedColumns[i]);
-
-            alignedColumns.swap(strided);
-        }
-
-        const std::size_t seedColumns =
-            alignedU ? alignedColumns.size() : cellsU;
-        const std::size_t seedRows = alignedU ? 1 : cellsV;
-
-        for (std::size_t j = 0; j < seedRows && inserted < maxSeeds; ++j)
-        {
-            const double v = alignedU
-                ? 0.5 * (vMin + vMax)
-                : vMin + (0.5 + static_cast<double>(j)) * stepV;
-
-            if (v >= vMax)
-                break;
-
-            for (std::size_t i = 0; i < seedColumns && inserted < maxSeeds; ++i)
+            if (!BpxNsMeshDetail::PointInsideRegion(outerRing, holeRings, u, v, 0.0))
             {
-                const double u = alignedU
-                    ? alignedColumns[i]
-                    : uMin + (0.5 + static_cast<double>(i)) * stepU;
+                ++outside;
+                return kInvalidNode;
+            }
 
-                if (u >= uMax)
-                    break;
+            const double pu = u * medianU;
+            const double pv = v * medianV;
 
-                if (!detail::PointInsideRegion(outerRing, holeRings, u, v, 0.0))
+            for (const RingData& ring : rings)
+            {
+                const std::vector<Point2d>& ringUv = BpxNsMeshDetail::StructureUvOf(ring);
+
+                for (std::size_t s = 0; s < ringUv.size(); ++s)
                 {
-                    ++outside;
-                    continue;
-                }
+                    const double ax = ringUv[s].x * medianU;
+                    const double ay = ringUv[s].y * medianV;
+                    const double bx = ringUv[(s + 1) % ringUv.size()].x * medianU;
+                    const double by = ringUv[(s + 1) % ringUv.size()].y * medianV;
+                    const double dx = bx - ax;
+                    const double dy = by - ay;
+                    const double lenSq = dx * dx + dy * dy;
 
-                const double pu = u * medianU;
-                const double pv = v * medianV;
-                bool tooClose = false;
+                    double t = 0.0;
 
-                for (const RingData& ring : rings)
-                {
-                    const std::vector<Point2d>& uv = StructureUvOf(ring);
-
-                    for (std::size_t s = 0; s < uv.size() && !tooClose; ++s)
+                    if (lenSq > 0.0)
                     {
-                        const double ax = uv[s].x * medianU;
-                        const double ay = uv[s].y * medianV;
-                        const double bx = uv[(s + 1) % uv.size()].x * medianU;
-                        const double by = uv[(s + 1) % uv.size()].y * medianV;
-                        const double dx = bx - ax;
-                        const double dy = by - ay;
-                        const double lenSq = dx * dx + dy * dy;
-
-                        double t = 0.0;
-
-                        if (lenSq > 0.0)
-                        {
-                            t = ((pu - ax) * dx + (pv - ay) * dy) / lenSq;
-                            t = std::max(0.0, std::min(1.0, t));
-                        }
-
-                        const double ex = pu - (ax + t * dx);
-                        const double ey = pv - (ay + t * dy);
-
-                        if (ex * ex + ey * ey < clearance * clearance)
-                            tooClose = true;
+                        t = ((pu - ax) * dx + (pv - ay) * dy) / lenSq;
+                        t = std::max(0.0, std::min(1.0, t));
                     }
 
-                    if (tooClose)
-                        break;
-                }
+                    const double ex = pu - (ax + t * dx);
+                    const double ey = pv - (ay + t * dy);
 
-                if (tooClose)
+                    if (ex * ex + ey * ey < clearance * clearance)
+                    {
+                        ++nearBoundary;
+                        return kInvalidNode;
+                    }
+                }
+            }
+
+            const BpxPoint3d position = surface.Value(u, v);
+
+            if (!m_Math.IsFinite(position))
+                return kInvalidNode;
+
+            const std::uint32_t node =
+                static_cast<std::uint32_t>(data.Mesh.Nodes().size());
+
+            data.Mesh.Nodes().push_back(BpxMeshNode(position));
+
+            Point2d uv;
+            uv.x = u;
+            uv.y = v;
+            uv.source = node;
+            data.NodeUV.push_back(uv);
+            native.push_back(uv);
+
+            std::array<double, 2> point;
+            point[0] = u * medianU;
+            point[1] = v * medianV;
+            scaled.push_back(point);
+
+            ++inserted;
+            return node;
+        };
+
+        // 只在"曲率格点"上撒点，不按边界列对齐。
+        //
+        // 曾经对周期 u 的面做过"对齐边界列、只铺一行"的特殊处理（为了让
+        // 圆柱斜切片的三角形不斜着跨两列）。这类面现在由柱/锥 u 向条带
+        // （cylinder-ustrip / cone-ustrip）直接出网格，根本到不了这里；而自动
+        // 判定用的是"走一个 v 步长后法向转多少度"，v 步长本身会被上限裁到整
+        // 段 v 的一半，转角永远算得很小，于是一张 180mm 的自由曲面被判成"圆
+        // 柱"，内部只撒一行点，Delaunay 退化成耳切扇面——外表面"大大小小"就
+        // 是这么来的。
+        //
+        // 撒在**格线交叉点**上而不是格心：这样完全落在域内的格子四角都有节点，
+        // 可以整格换成 "四角 + 一条对角线" 的规整三角（图 2 的基准格网），
+        // 只有被裁剪环切到的格子才交给 Delaunay 局部处理。
+        if (structuredGrid)
+        {
+            lattice.assign((cellsU + 1) * (cellsV + 1), kInvalidNode);
+
+            for (std::size_t j = 0; j <= cellsV && inserted < maxSeeds; ++j)
+            {
+                const double v =
+                    std::min(vMax, vMin + static_cast<double>(j) * stepV);
+
+                for (std::size_t i = 0; i <= cellsU && inserted < maxSeeds; ++i)
                 {
-                    ++nearBoundary;
-                    continue;
+                    const double u =
+                        std::min(uMax, uMin + static_cast<double>(i) * stepU);
+
+                    lattice[j * (cellsU + 1) + i] = insertSeed(u, v);
                 }
+            }
+        }
+        else
+        {
+            for (std::size_t j = 0; j < cellsV && inserted < maxSeeds; ++j)
+            {
+                const double v = vMin + (0.5 + static_cast<double>(j)) * stepV;
 
-                const BpxPoint3d position = surface.Value(u, v);
+                if (v >= vMax)
+                    break;
 
-                if (!m_Math.IsFinite(position))
-                    continue;
+                for (std::size_t i = 0; i < cellsU && inserted < maxSeeds; ++i)
+                {
+                    const double u = uMin + (0.5 + static_cast<double>(i)) * stepU;
 
-                const std::uint32_t node =
-                    static_cast<std::uint32_t>(data.Mesh.Nodes().size());
+                    if (u >= uMax)
+                        break;
 
-                data.Mesh.Nodes().push_back(BpxMeshNode(position));
-
-                Point2d uv;
-                uv.x = u;
-                uv.y = v;
-                uv.source = node;
-                data.NodeUV.push_back(uv);
-                native.push_back(uv);
-
-                std::array<double, 2> point;
-                point[0] = u * medianU;
-                point[1] = v * medianV;
-                scaled.push_back(point);
-
-                ++inserted;
+                    insertSeed(u, v);
+                }
             }
         }
 
+        // 4.1b 孔周渐变：裁剪环本身按弦高采样，点距常比格心小一两个档
+        // （实测孔环 3.7mm，而柱面轴向格距 21.7mm），直接从环点连到远处格心，
+        // 就是孔口一圈放射状细长条——图 1 那种"缝里全是黑线"。这里沿孔周向
+        // 面内贴几圈等比放大的点：第一圈贴合环的密度，逐圈放大 1.6 倍，圈距
+        // 累积到两倍格距为止，让密度平滑过渡到格心。
+        const double coarseStep = std::max(stepU * medianU, stepV * medianV);
+
+        for (const std::vector<Point2d>& hole : holeRings)
+        {
+            if (hole.size() < 3 || inserted >= maxSeeds)
+                continue;
+
+            for (std::size_t s = 0; s < hole.size() && inserted < maxSeeds; ++s)
+            {
+                const Point2d& prev = hole[(s + hole.size() - 1) % hole.size()];
+                const Point2d& cur = hole[s];
+                const Point2d& next = hole[(s + 1) % hole.size()];
+
+                const double cx = cur.x * medianU;
+                const double cy = cur.y * medianV;
+
+                const auto toward = [&](const Point2d& other,
+                                        double& nx,
+                                        double& ny) -> double
+                {
+                    const double dx = (other.x - cur.x) * medianU;
+                    const double dy = (other.y - cur.y) * medianV;
+                    const double len = std::sqrt(dx * dx + dy * dy);
+
+                    if (!(len > 0.0))
+                    {
+                        nx = 0.0;
+                        ny = 0.0;
+                        return 0.0;
+                    }
+
+                    nx = dx / len;
+                    ny = dy / len;
+                    return len;
+                };
+
+                double nxPrev = 0.0;
+                double nyPrev = 0.0;
+                double nxNext = 0.0;
+                double nyNext = 0.0;
+                const double lenPrev = toward(prev, nxPrev, nyPrev);
+                const double lenNext = toward(next, nxNext, nyNext);
+
+                // 顶点局部点距：相邻两段长度均值，没有任何一段就跳过
+                const double localSeg =
+                    lenPrev > 0.0 && lenNext > 0.0
+                        ? 0.5 * (lenPrev + lenNext)
+                        : std::max(lenPrev, lenNext);
+
+                if (!(localSeg > 0.0))
+                    continue;
+
+                // 法向取相邻两段外法向的平均。环的走向不可靠（同一个零件的
+                // 不同孔有顺时针也有逆时针，还有贴着面边界的缺口孔），不去
+                // 猜符号：先按 +n 试第一个圈层，落在域外就整体翻向另一侧。
+                const double ox = (-nyPrev) + (-nyNext);
+                const double oy = nxPrev + nxNext;
+                const double on = std::sqrt(ox * ox + oy * oy);
+
+                if (!(on > 0.0))
+                    continue;
+
+                double dirX = ox / on;
+                double dirY = oy / on;
+                const bool forward =
+                    BpxNsMeshDetail::PointInsideRegion(
+                        outerRing, holeRings,
+                        (cx + dirX * localSeg) / medianU,
+                        (cy + dirY * localSeg) / medianV, 0.0);
+
+                if (!forward)
+                {
+                    dirX = -dirX;
+                    dirY = -dirY;
+                }
+
+                double layerStep = localSeg;
+                double distance = layerStep;
+
+                for (int layer = 0; layer < 6 && distance <= 2.5 * coarseStep; ++layer)
+                {
+                    insertSeed((cx + dirX * distance) / medianU,
+                               (cy + dirY * distance) / medianV);
+
+                    layerStep *= 1.6;
+                    distance += layerStep;
+                }
+            }
+        }
     }
 
     std::size_t pointCount = scaled.size();
+    std::size_t holeNodes = 0;
+    double holeMedian = 0.0;
+
+    if (std::getenv("BPX_MESH_TRACE") != nullptr)
+    {
+        // 裁剪环自身的采样密度：孔周"密点 + 稀疏格心"就是细长放射条带的来源，
+        // 这个数必须能和 stepU/stepV 放在一起看。
+        if (!holeRings.empty())
+        {
+            std::vector<double> lengths;
+            holeNodes = 0;
+
+            for (const std::vector<Point2d>& ring : holeRings)
+            {
+                holeNodes += ring.size();
+
+                for (std::size_t s = 0; s < ring.size(); ++s)
+                {
+                    const Point2d& a = ring[s];
+                    const Point2d& b = ring[(s + 1) % ring.size()];
+                    const double dx = (b.x - a.x) * medianU;
+                    const double dy = (b.y - a.y) * medianV;
+                    lengths.push_back(std::sqrt(dx * dx + dy * dy));
+                }
+            }
+
+            if (!lengths.empty())
+            {
+                std::sort(lengths.begin(), lengths.end());
+                holeMedian = lengths[lengths.size() / 2];
+            }
+        }
+
+        std::fprintf(stderr,
+                     "[refiner] seeds inserted=%zu outside=%zu nearBoundary=%zu "
+                     "cellU=%zu cellV=%zu stepU=%.6f stepV=%.6f target=%.3f "
+                     "diag=%.2f ringNodes=%zu holes=%zu holeNodes=%zu holeSeg=%.4f\n",
+                     inserted, outside, nearBoundary,
+                     static_cast<std::size_t>((uMax - uMin) / stepU) + 1,
+                     static_cast<std::size_t>((vMax - vMin) / stepV) + 1,
+                     stepU, stepV, targetLength, diagonal, native.size(),
+                     holeRings.size(), holeNodes, holeMedian);
+    }
 
     // 4.2 约束边：每条裁剪环线段都必须成为最终三角网的边
     double domainU0 = 0.0;
@@ -657,7 +840,7 @@ bool BpxFacetRefiner::RefineTrimmedFacets(
 
     for (const RingData& ring : rings)
     {
-        const std::vector<Point2d>& uv = StructureUvOf(ring);
+        const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(ring);
 
         for (std::size_t s = 0; s < uv.size(); ++s)
         {
@@ -669,7 +852,7 @@ if (a == b || a >= pointCount || b >= pointCount)
 
             // 接缝跳变（u 从 ≈2π 跳回 0）说明这张面在 u 上周期闭合：参数域
             // Delaunay 会把接缝两侧当成相距一整圈的两块，接缝本身也会被当成
-            // 一条 174mm 的约束边。这种面交回 structured / bandgrid 处理。
+            // 一条 174mm 的约束边。这种面由参数域方格或柱/锥 u 向条带处理。
             {
                 const double du = (uv[(s + 1) % uv.size()].x - uv[s].x) * medianU;
                 const double dv = (uv[(s + 1) % uv.size()].y - uv[s].y) * medianV;
@@ -708,11 +891,11 @@ if (a == b || a >= pointCount || b >= pointCount)
 
         if (!rings.empty())
         {
-            const std::vector<Point2d>& outerUv = StructureUvOf(rings.front());
+            const std::vector<Point2d>& outerUv = BpxNsMeshDetail::StructureUvOf(rings.front());
             seedOuter.assign(outerUv.begin(), outerUv.end());
 
             for (std::size_t r = 1; r < rings.size(); ++r)
-                seedHoles.push_back(StructureUvOf(rings[r]));
+                seedHoles.push_back(BpxNsMeshDetail::StructureUvOf(rings[r]));
         }
 
         const double offset = std::max(0.25 * targetLength, 1e-6);
@@ -720,7 +903,7 @@ if (a == b || a >= pointCount || b >= pointCount)
 
         for (const RingData& ring : rings)
         {
-            const std::vector<Point2d>& uv = StructureUvOf(ring);
+            const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(ring);
             const std::size_t count = uv.size();
 
             for (std::size_t s = 0; s < count; ++s)
@@ -776,7 +959,7 @@ if (a == b || a >= pointCount || b >= pointCount)
                         const double cu = u + du;
                         const double cv = v + dv;
 
-                        if (!detail::PointInsideRegion(seedOuter, seedHoles,
+                        if (!BpxNsMeshDetail::PointInsideRegion(seedOuter, seedHoles,
                                                        cu, cv, 0.0))
                             continue;
 
@@ -919,7 +1102,7 @@ if (a == b || a >= pointCount || b >= pointCount)
 
         for (const RingData& ring : rings)
         {
-            const std::vector<Point2d>& uv = StructureUvOf(ring);
+            const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(ring);
             const std::size_t count = uv.size();
 
             for (std::size_t s = 0; s < count; ++s)
@@ -1157,7 +1340,7 @@ if (a == b || a >= pointCount || b >= pointCount)
             std::vector<std::uint32_t> indices;
             std::vector<Point2d> merged;
 
-            if (detail::TriangulateRegion2d(loop, noHoles, lengthEps, areaEps,
+            if (BpxNsMeshDetail::TriangulateRegion2d(loop, noHoles, lengthEps, areaEps,
                                             indices, &merged) != BpxMeshStatus::Ok)
                 return false;
 
@@ -1718,6 +1901,201 @@ if (a == b || a >= pointCount || b >= pointCount)
         }
     }
 
+    // 6.2 结构化覆盖：四角都有节点、且没有任何裁剪环进入的格子，改写成
+    // "四角 + 一条固定对角线"的两个三角形。
+    //
+    // Delaunay 在等向点阵上会给出两种对角线交替的桁架观感（"大大小小"的
+    // 另一半来源），而图 2 的基准格网是每格一条同向斜线；被环切到的格子保持
+    // Delaunay 结果，孔周就自然成为局部三角化。只有格内三角形全部由该格四角
+    // 组成、且没有跨格三角形压进来时才改写，否则留给 Delaunay 原样处理。
+    {
+        const std::size_t cellsU =
+            static_cast<std::size_t>((uMax - uMin) / stepU) + 1;
+        const std::size_t cellsV =
+            static_cast<std::size_t>((vMax - vMin) / stepV) + 1;
+        const std::size_t width = cellsU + 1;
+
+        if (structuredGrid && lattice.size() == width * (cellsV + 1))
+        {
+            // Liang–Barsky：线段是否与格矩形相交（含端点落在矩形内）
+            const auto SegmentHitsRect = [&](double ax, double ay,
+                                             double bx, double by,
+                                             double u0, double v0,
+                                             double u1, double v1) -> bool
+            {
+                const double dx = bx - ax;
+                const double dy = by - ay;
+                double t0 = 0.0;
+                double t1 = 1.0;
+                const double p[4] = {-dx, dx, -dy, dy};
+                const double q[4] = {ax - u0, u1 - ax, ay - v0, v1 - ay};
+
+                for (int k = 0; k < 4; ++k)
+                {
+                    if (p[k] == 0.0)
+                    {
+                        if (q[k] < 0.0)
+                            return false;
+
+                        continue;
+                    }
+
+                    const double r = q[k] / p[k];
+
+                    if (p[k] < 0.0)
+                        t0 = std::max(t0, r);
+                    else
+                        t1 = std::min(t1, r);
+
+                    if (t0 > t1)
+                        return false;
+                }
+
+                return true;
+            };
+
+            const std::size_t original = facets.size();
+            std::vector<char> drop(original, 0);
+            std::size_t rewritten = 0;
+
+            for (std::size_t j = 0; j < cellsV; ++j)
+            {
+                for (std::size_t i = 0; i < cellsU; ++i)
+                {
+                    const std::uint32_t a = lattice[j * width + i];
+                    const std::uint32_t b = lattice[j * width + i + 1];
+                    const std::uint32_t c = lattice[(j + 1) * width + i + 1];
+                    const std::uint32_t d = lattice[(j + 1) * width + i];
+
+                    if (a == kInvalidNode || b == kInvalidNode ||
+                        c == kInvalidNode || d == kInvalidNode)
+                        continue;
+
+                    const double u0 = uMin + static_cast<double>(i) * stepU;
+                    const double u1 = u0 + stepU;
+                    const double v0 = vMin + static_cast<double>(j) * stepV;
+                    const double v1 = v0 + stepV;
+                    const double pad = 1e-9 * (stepU + stepV + 1.0);
+
+                    // 环只要碰到格子就交给 Delaunay
+                    bool touched = false;
+
+                    for (const RingData& ring : rings)
+                    {
+                        const std::vector<Point2d>& uv = BpxNsMeshDetail::StructureUvOf(ring);
+                        const std::size_t count = uv.size();
+
+                        for (std::size_t s = 0; s < count && !touched; ++s)
+                        {
+                            const Point2d& p = uv[s];
+                            const Point2d& r = uv[(s + 1) % count];
+
+                            if (SegmentHitsRect(p.x, p.y, r.x, r.y,
+                                                u0 - pad, v0 - pad,
+                                                u1 + pad, v1 + pad))
+                                touched = true;
+                        }
+
+                        if (touched)
+                            break;
+                    }
+
+                    if (touched)
+                        continue;
+
+                    const auto InCell = [&](std::uint32_t node) -> bool
+                    {
+                        return node == a || node == b || node == c || node == d;
+                    };
+
+                    std::vector<std::size_t> victims;
+                    bool conflict = false;
+
+                    for (std::size_t t = 0; t < original && !conflict; ++t)
+                    {
+                        if (drop[t] != 0)
+                            continue;
+
+                        const auto& facet = facets[t];
+                        const std::size_t inside = (InCell(facet[0]) ? 1u : 0u) +
+                                                   (InCell(facet[1]) ? 1u : 0u) +
+                                                   (InCell(facet[2]) ? 1u : 0u);
+
+                        if (inside == 3)
+                        {
+                            victims.push_back(t);
+                            continue;
+                        }
+
+                        // 有一条边（或整个三角形）压进格内就不能改写
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            const Point2d& p = native[facet[k]];
+                            const Point2d& r = native[facet[(k + 1) % 3]];
+
+                            if (SegmentHitsRect(p.x, p.y, r.x, r.y,
+                                                u0 + pad, v0 + pad,
+                                                u1 - pad, v1 - pad))
+                            {
+                                conflict = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (conflict || victims.size() != 2)
+                        continue;
+
+                    for (std::size_t v : victims)
+                        drop[v] = 1;
+
+                    for (const auto& tri : {std::array<std::uint32_t, 3>{a, b, c},
+                                            std::array<std::uint32_t, 3>{a, c, d}})
+                    {
+                        const double mu = (native[tri[0]].x + native[tri[1]].x +
+                                           native[tri[2]].x) / 3.0;
+                        const double mv = (native[tri[0]].y + native[tri[1]].y +
+                                           native[tri[2]].y) / 3.0;
+                        const BpxVector3d geometric = m_Math.Cross(
+                            m_Math.Difference(data.Mesh.Nodes()[tri[0]].Point(),
+                                              data.Mesh.Nodes()[tri[1]].Point()),
+                            m_Math.Difference(data.Mesh.Nodes()[tri[0]].Point(),
+                                              data.Mesh.Nodes()[tri[2]].Point()));
+                        const BpxVector3d local =
+                            m_Math.NormalizedOrZero(face.Normal(mu, mv));
+
+                        if (m_Math.Dot(geometric, local) < 0.0)
+                            facets.push_back({tri[0], tri[2], tri[1]});
+                        else
+                            facets.push_back(tri);
+                    }
+
+                    ++rewritten;
+                }
+            }
+
+            if (rewritten > 0)
+            {
+                std::vector<std::array<std::uint32_t, 3>> kept;
+                kept.reserve(facets.size());
+
+                for (std::size_t t = 0; t < facets.size(); ++t)
+                {
+                    if (t < drop.size() && drop[t] != 0)
+                        continue;
+
+                    kept.push_back(facets[t]);
+                }
+
+                facets.swap(kept);
+            }
+
+            if (std::getenv("BPX_MESH_TRACE") != nullptr)
+                std::fprintf(stderr, "[refiner] structured cells=%zu facets=%zu\n",
+                             rewritten, facets.size());
+        }
+    }
+
     // 7. 拉普拉斯平滑：只动内部点
     //
     // 边界点由"是否有只挂一个三角形的边"判定，而不是靠环节点标记——共形
@@ -1747,6 +2125,16 @@ if (a == b || a >= pointCount || b >= pointCount)
 
         std::vector<char> onBoundary(total, 0);
 
+        // 格点（结构化格网的角）不参与平滑：它们必须留在原位，否则整片
+        // "正交格网 + 单斜线"会被拉成参差的斜四边，规整观感就没了。
+        std::vector<char> fixed(total, 0);
+
+        for (const std::uint32_t node : lattice)
+        {
+            if (node < fixed.size())
+                fixed[node] = 1;
+        }
+
         for (const auto& entry : edgeUse)
         {
             if (entry.second != 1)
@@ -1766,6 +2154,9 @@ if (a == b || a >= pointCount || b >= pointCount)
             for (std::uint32_t v = 0; v < total; ++v)
             {
                 if (v < onBoundary.size() && onBoundary[v] != 0)
+                    continue;
+
+                if (v < fixed.size() && fixed[v] != 0)
                     continue;
 
                 if (neighbours[v].empty())
@@ -1791,6 +2182,9 @@ if (a == b || a >= pointCount || b >= pointCount)
             for (std::uint32_t v = 0; v < total; ++v)
             {
                 if (v < onBoundary.size() && onBoundary[v] != 0)
+                    continue;
+
+                if (v < fixed.size() && fixed[v] != 0)
                     continue;
 
                 if (candidate[v].x == native[v].x && candidate[v].y == native[v].y)
@@ -1824,6 +2218,8 @@ if (a == b || a >= pointCount || b >= pointCount)
         m_TopologyOps.AppendTriangle(data.Mesh, facet[0], facet[1], facet[2], zeroNormal);
 
     status = BpxMeshStatus::Ok;
+    Trace("ok");
     return true;
 }
-}  // namespace bpx::mesh
+}  // namespace BpxNsMesh
+

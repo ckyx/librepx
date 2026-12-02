@@ -16,6 +16,10 @@
 
 #include "BpxPoint2d.h"
 #include "BpxTolerance.h"
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 二维线段求交结果
@@ -34,19 +38,28 @@ struct BpxLLIntersect2dResult
 };
 
 /**
- * @brief 二维线段 / 直线求交
- * @param a0 a1 第一条线段
- * @param b0 b1 第二条线段
- * @param tolerance 判定平行与共线的绝对长度容差
- * @param asSegments true 时超出 [0,1] 的参数算未命中；false 时按无限长直线求交
- * @return 交点、两侧参数与共线标记
+ * @brief 二维线段求交算法（类名 = 文件名）
+ * @details 唯一入口 `Intersect`；数据载体是文件内的 `BpxLLIntersect2dResult`。
  */
-BpxLLIntersect2dResult BpxLLIntersect2dAlgo(
-    const BpxPoint2d& a0,
-    const BpxPoint2d& a1,
-    const BpxPoint2d& b0,
-    const BpxPoint2d& b1,
-    double tolerance = BpxDefaultLinearTolerance,
-    bool asSegments = true);
+class BpxLLIntersect2dAlgo final
+{
+public:
+    /**
+     * @brief 二维线段 / 直线求交
+     * @param a0 a1 第一条线段
+     * @param b0 b1 第二条线段
+     * @param tolerance 判定平行与共线的绝对长度容差
+     * @param asSegments true 时超出 [0,1] 的参数算未命中；false 时按无限长直线求交
+     * @return 交点、两侧参数与共线标记
+     */
+    static BpxLLIntersect2dResult Intersect(
+        const BpxPoint2d& a0,
+        const BpxPoint2d& a1,
+        const BpxPoint2d& b0,
+        const BpxPoint2d& b1,
+        double tolerance = BpxDefaultLinearTolerance,
+        bool asSegments = true);
+};
 
+}  // namespace BpxNsAlgorithms
 #endif  // BPX_ALGORITHMS_LLINTERSECT2DALGO_H_INCLUDED

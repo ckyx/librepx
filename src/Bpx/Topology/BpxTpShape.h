@@ -46,6 +46,10 @@
 #include "BpxTpId.h"
 #include "BpxTolerance.h"
 #include "BpxRefCounted.h"
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /**
  * @brief 拓扑实体类型
@@ -175,4 +179,5 @@ private:
     BpxShapeType m_Type;               ///< 实体类型，构造后不变
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_SHAPE_H_INCLUDED

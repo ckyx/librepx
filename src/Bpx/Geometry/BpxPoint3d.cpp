@@ -6,6 +6,10 @@
 #include "BpxVector3d.h"
 
 #include <cmath>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxPoint3d::BpxPoint3d(double x, double y, double z) :
     m_X(x), m_Y(y), m_Z(z)
@@ -59,3 +63,5 @@ BpxPoint3d operator-(const BpxPoint3d& point, const BpxVector3d& offset)
                       point.Y() - offset.Y(),
                       point.Z() - offset.Z());
 }
+}  // namespace BpxNsGeometry
+

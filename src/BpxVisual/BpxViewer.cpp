@@ -14,6 +14,10 @@
 #include <cmath>
 #include <stdexcept>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 namespace
 {
@@ -100,32 +104,32 @@ constexpr float kMinPitchDeg = -85.0f;
 constexpr float kMaxPitchDeg = 85.0f;
 
 /// 创建顶点数组对象与顶点缓冲，并把位置属性绑到 location 0
-void CreateBuffer(const bpxgl::GlFunctions& gl,
-                  bpxgl::GlUint& vao,
-                  bpxgl::GlUint& vbo,
+void CreateBuffer(const BpxNsVisual::GlFunctions& gl,
+                  BpxNsVisual::GlUint& vao,
+                  BpxNsVisual::GlUint& vbo,
                   const std::vector<float>& positions)
 {
     gl.GenVertexArrays(1, &vao);
     gl.GenBuffers(1, &vbo);
 
     gl.BindVertexArray(vao);
-    gl.BindBuffer(bpxgl::GL_ARRAY_BUFFER, vbo);
+    gl.BindBuffer(BpxNsVisual::GL_ARRAY_BUFFER, vbo);
 
-    const bpxgl::GlSizeiptr bytes = static_cast<bpxgl::GlSizeiptr>(positions.size() * sizeof(float));
-    gl.BufferData(bpxgl::GL_ARRAY_BUFFER, bytes,
+    const BpxNsVisual::GlSizeiptr bytes = static_cast<BpxNsVisual::GlSizeiptr>(positions.size() * sizeof(float));
+    gl.BufferData(BpxNsVisual::GL_ARRAY_BUFFER, bytes,
                   positions.empty() ? nullptr : positions.data(),
-                  bpxgl::GL_STATIC_DRAW);
+                  BpxNsVisual::GL_STATIC_DRAW);
 
     gl.EnableVertexAttribArray(0);
-    gl.VertexAttribPointer(0, 3, bpxgl::GL_FLOAT, bpxgl::GL_FALSE,
-                           3 * static_cast<bpxgl::GlSizei>(sizeof(float)), nullptr);
+    gl.VertexAttribPointer(0, 3, BpxNsVisual::GL_FLOAT, BpxNsVisual::GL_FALSE,
+                           3 * static_cast<BpxNsVisual::GlSizei>(sizeof(float)), nullptr);
 
     gl.BindVertexArray(0);
-    gl.BindBuffer(bpxgl::GL_ARRAY_BUFFER, 0);
+    gl.BindBuffer(BpxNsVisual::GL_ARRAY_BUFFER, 0);
 }
 
 /// 释放一组顶点数组对象与缓冲
-void DestroyBuffer(const bpxgl::GlFunctions& gl, bpxgl::GlUint& vao, bpxgl::GlUint& vbo)
+void DestroyBuffer(const BpxNsVisual::GlFunctions& gl, BpxNsVisual::GlUint& vao, BpxNsVisual::GlUint& vbo)
 {
     if (vbo != 0)
     {
@@ -141,10 +145,10 @@ void DestroyBuffer(const bpxgl::GlFunctions& gl, bpxgl::GlUint& vao, bpxgl::GlUi
 }
 
 /// 创建带「位置 + 法向」两个属性的 VAO：位置在 location 0，法向在 location 1
-void CreateMeshBuffer(const bpxgl::GlFunctions& gl,
-                      bpxgl::GlUint& vao,
-                      bpxgl::GlUint& positionVbo,
-                      bpxgl::GlUint& normalVbo,
+void CreateMeshBuffer(const BpxNsVisual::GlFunctions& gl,
+                      BpxNsVisual::GlUint& vao,
+                      BpxNsVisual::GlUint& positionVbo,
+                      BpxNsVisual::GlUint& normalVbo,
                       const std::vector<float>& positions,
                       const std::vector<float>& normals)
 {
@@ -154,26 +158,26 @@ void CreateMeshBuffer(const bpxgl::GlFunctions& gl,
 
     gl.BindVertexArray(vao);
 
-    gl.BindBuffer(bpxgl::GL_ARRAY_BUFFER, positionVbo);
-    gl.BufferData(bpxgl::GL_ARRAY_BUFFER,
-                  static_cast<bpxgl::GlSizeiptr>(positions.size() * sizeof(float)),
+    gl.BindBuffer(BpxNsVisual::GL_ARRAY_BUFFER, positionVbo);
+    gl.BufferData(BpxNsVisual::GL_ARRAY_BUFFER,
+                  static_cast<BpxNsVisual::GlSizeiptr>(positions.size() * sizeof(float)),
                   positions.empty() ? nullptr : positions.data(),
-                  bpxgl::GL_STATIC_DRAW);
+                  BpxNsVisual::GL_STATIC_DRAW);
     gl.EnableVertexAttribArray(0);
-    gl.VertexAttribPointer(0, 3, bpxgl::GL_FLOAT, bpxgl::GL_FALSE,
-                           3 * static_cast<bpxgl::GlSizei>(sizeof(float)), nullptr);
+    gl.VertexAttribPointer(0, 3, BpxNsVisual::GL_FLOAT, BpxNsVisual::GL_FALSE,
+                           3 * static_cast<BpxNsVisual::GlSizei>(sizeof(float)), nullptr);
 
-    gl.BindBuffer(bpxgl::GL_ARRAY_BUFFER, normalVbo);
-    gl.BufferData(bpxgl::GL_ARRAY_BUFFER,
-                  static_cast<bpxgl::GlSizeiptr>(normals.size() * sizeof(float)),
+    gl.BindBuffer(BpxNsVisual::GL_ARRAY_BUFFER, normalVbo);
+    gl.BufferData(BpxNsVisual::GL_ARRAY_BUFFER,
+                  static_cast<BpxNsVisual::GlSizeiptr>(normals.size() * sizeof(float)),
                   normals.empty() ? nullptr : normals.data(),
-                  bpxgl::GL_STATIC_DRAW);
+                  BpxNsVisual::GL_STATIC_DRAW);
     gl.EnableVertexAttribArray(1);
-    gl.VertexAttribPointer(1, 3, bpxgl::GL_FLOAT, bpxgl::GL_FALSE,
-                           3 * static_cast<bpxgl::GlSizei>(sizeof(float)), nullptr);
+    gl.VertexAttribPointer(1, 3, BpxNsVisual::GL_FLOAT, BpxNsVisual::GL_FALSE,
+                           3 * static_cast<BpxNsVisual::GlSizei>(sizeof(float)), nullptr);
 
     gl.BindVertexArray(0);
-    gl.BindBuffer(bpxgl::GL_ARRAY_BUFFER, 0);
+    gl.BindBuffer(BpxNsVisual::GL_ARRAY_BUFFER, 0);
 }
 
 }  // namespace
@@ -185,14 +189,14 @@ struct BpxViewer::Impl
     BpxShaderProgram Program;
     BpxShaderProgram MeshProgram;
 
-    bpxgl::GlUint LineVao = 0;
-    bpxgl::GlUint LineVbo = 0;
-    bpxgl::GlUint PointVao = 0;
-    bpxgl::GlUint PointVbo = 0;
+    BpxNsVisual::GlUint LineVao = 0;
+    BpxNsVisual::GlUint LineVbo = 0;
+    BpxNsVisual::GlUint PointVao = 0;
+    BpxNsVisual::GlUint PointVbo = 0;
 
-    bpxgl::GlUint MeshVao = 0;
-    bpxgl::GlUint MeshPositionVbo = 0;
-    bpxgl::GlUint MeshNormalVbo = 0;
+    BpxNsVisual::GlUint MeshVao = 0;
+    BpxNsVisual::GlUint MeshPositionVbo = 0;
+    BpxNsVisual::GlUint MeshNormalVbo = 0;
 
     int LineVertexCount = 0;
     int PointVertexCount = 0;
@@ -285,7 +289,7 @@ BpxViewer::BpxViewer(const BpxViewerOptions& options) : m_Impl(new Impl(options)
 
 BpxViewer::~BpxViewer()
 {
-    const bpxgl::GlFunctions& gl = m_Impl->Context.Functions();
+    const BpxNsVisual::GlFunctions& gl = m_Impl->Context.Functions();
 
     DestroyBuffer(gl, m_Impl->LineVao, m_Impl->LineVbo);
     DestroyBuffer(gl, m_Impl->PointVao, m_Impl->PointVbo);
@@ -299,15 +303,15 @@ BpxViewer::~BpxViewer()
     DestroyBuffer(gl, m_Impl->MeshVao, m_Impl->MeshPositionVbo);
 }
 
-void BpxViewer::UploadShape(const BpxVisualShape& shape)
+void BpxViewer::UploadShape(const BpxVShape& shape)
 {
-    const bpxgl::GlFunctions& gl = m_Impl->Context.Functions();
+    const BpxNsVisual::GlFunctions& gl = m_Impl->Context.Functions();
 
     DestroyBuffer(gl, m_Impl->LineVao, m_Impl->LineVbo);
     DestroyBuffer(gl, m_Impl->PointVao, m_Impl->PointVbo);
 
-    CreateBuffer(gl, m_Impl->LineVao, m_Impl->LineVbo, shape.LinePositions);
-    CreateBuffer(gl, m_Impl->PointVao, m_Impl->PointVbo, shape.PointPositions);
+    CreateBuffer(gl, m_Impl->LineVao, m_Impl->LineVbo, shape.LinePositions());
+    CreateBuffer(gl, m_Impl->PointVao, m_Impl->PointVbo, shape.PointPositions());
 
     m_Impl->LineVertexCount = static_cast<int>(shape.LineVertexCount());
     m_Impl->PointVertexCount = static_cast<int>(shape.PointVertexCount());
@@ -326,10 +330,10 @@ void BpxViewer::UploadShape(const BpxVisualShape& shape)
                      m_Impl->MeshVao,
                      m_Impl->MeshPositionVbo,
                      m_Impl->MeshNormalVbo,
-                     shape.Mesh.Positions,
-                     shape.Mesh.Normals);
+                     shape.Mesh().Positions(),
+                     shape.Mesh().Normals());
 
-    m_Impl->MeshVertexCount = static_cast<int>(shape.Mesh.VertexCount());
+    m_Impl->MeshVertexCount = static_cast<int>(shape.Mesh().VertexCount());
 
     // 取景以整体包围盒为准，面与线用同一套半径，缩放时不会跳变
     ResetCamera();
@@ -364,7 +368,7 @@ BpxMat4 BpxViewer::ComputeMvp() const
 
 void BpxViewer::DrawScene(bool withMesh)
 {
-    const bpxgl::GlFunctions& gl = m_Impl->Context.Functions();
+    const BpxNsVisual::GlFunctions& gl = m_Impl->Context.Functions();
 
     const int width = m_Impl->Context.FramebufferWidth();
     const int height = m_Impl->Context.FramebufferHeight();
@@ -378,7 +382,7 @@ void BpxViewer::DrawScene(bool withMesh)
     gl.Viewport(0, 0, width, height);
     gl.ClearColor(m_Impl->Options.Background.X, m_Impl->Options.Background.Y,
                   m_Impl->Options.Background.Z, 1.0f);
-    gl.Clear(bpxgl::GL_COLOR_BUFFER_BIT | bpxgl::GL_DEPTH_BUFFER_BIT);
+    gl.Clear(BpxNsVisual::GL_COLOR_BUFFER_BIT | BpxNsVisual::GL_DEPTH_BUFFER_BIT);
 
     const bool drawFaces = withMesh && m_Impl->Options.DrawSolidFaces && m_Impl->MeshVertexCount > 0;
 
@@ -387,11 +391,11 @@ void BpxViewer::DrawScene(bool withMesh)
     // 有面时开深度测试：面之间互相遮挡才有实体的立体感
     if (drawFaces)
     {
-        gl.Enable(bpxgl::GL_DEPTH_TEST);
-        gl.DepthFunc(bpxgl::GL_LEQUAL);
+        gl.Enable(BpxNsVisual::GL_DEPTH_TEST);
+        gl.DepthFunc(BpxNsVisual::GL_LEQUAL);
 
         // 把面往后推一点，让随后画的边线不被面的深度压掉（否则边界会闪烁）
-        gl.Enable(bpxgl::GL_POLYGON_OFFSET_FILL);
+        gl.Enable(BpxNsVisual::GL_POLYGON_OFFSET_FILL);
         gl.PolygonOffset(1.0f, 2.0f);
 
         m_Impl->MeshProgram.Use();
@@ -404,9 +408,9 @@ void BpxViewer::DrawScene(bool withMesh)
         m_Impl->MeshProgram.SetFloat("uAmbient", m_Impl->Options.AmbientStrength);
 
         gl.BindVertexArray(m_Impl->MeshVao);
-        gl.DrawArrays(bpxgl::GL_TRIANGLES, 0, m_Impl->MeshVertexCount);
+        gl.DrawArrays(BpxNsVisual::GL_TRIANGLES, 0, m_Impl->MeshVertexCount);
 
-        gl.Disable(bpxgl::GL_POLYGON_OFFSET_FILL);
+        gl.Disable(BpxNsVisual::GL_POLYGON_OFFSET_FILL);
     }
 
     m_Impl->Program.Use();
@@ -420,21 +424,21 @@ void BpxViewer::DrawScene(bool withMesh)
                                 m_Impl->Options.EdgeColor.Y, m_Impl->Options.EdgeColor.Z);
 
         gl.BindVertexArray(m_Impl->LineVao);
-        gl.DrawArrays(bpxgl::GL_LINES, 0, m_Impl->LineVertexCount);
+        gl.DrawArrays(BpxNsVisual::GL_LINES, 0, m_Impl->LineVertexCount);
     }
 
     if (m_Impl->Options.DrawVertices && m_Impl->PointVertexCount > 0)
     {
-        gl.Enable(bpxgl::GL_PROGRAM_POINT_SIZE);
+        gl.Enable(BpxNsVisual::GL_PROGRAM_POINT_SIZE);
 
         m_Impl->Program.SetVec3("uColor", m_Impl->Options.VertexColor.X,
                                 m_Impl->Options.VertexColor.Y, m_Impl->Options.VertexColor.Z);
         m_Impl->Program.SetFloat("uPointSize", m_Impl->Options.VertexPointSize);
 
         gl.BindVertexArray(m_Impl->PointVao);
-        gl.DrawArrays(bpxgl::GL_POINTS, 0, m_Impl->PointVertexCount);
+        gl.DrawArrays(BpxNsVisual::GL_POINTS, 0, m_Impl->PointVertexCount);
 
-        gl.Disable(bpxgl::GL_PROGRAM_POINT_SIZE);
+        gl.Disable(BpxNsVisual::GL_PROGRAM_POINT_SIZE);
     }
 
     gl.BindVertexArray(0);
@@ -442,15 +446,15 @@ void BpxViewer::DrawScene(bool withMesh)
     if (drawFaces)
     {
         // 关掉深度测试，保持与线框模式一致的后续帧状态
-        gl.Disable(bpxgl::GL_DEPTH_TEST);
+        gl.Disable(BpxNsVisual::GL_DEPTH_TEST);
     }
 }
 
-void BpxViewer::Display(const BpxVisualShape& shape)
+void BpxViewer::Display(const BpxVShape& shape)
 {
     UploadShape(shape);
 
-    const bool withMesh = shape.Mesh.HasGeometry;
+    const bool withMesh = shape.Mesh().HasGeometry();
 
     while (!m_Impl->Context.ShouldClose())
     {
@@ -462,11 +466,11 @@ void BpxViewer::Display(const BpxVisualShape& shape)
     }
 }
 
-void BpxViewer::RenderFrame(const BpxVisualShape& shape)
+void BpxViewer::RenderFrame(const BpxVShape& shape)
 {
     UploadShape(shape);
 
-    DrawScene(shape.Mesh.HasGeometry);
+    DrawScene(shape.Mesh().HasGeometry());
 }
 
 const BpxGlContext& BpxViewer::Context() const
@@ -486,3 +490,5 @@ void BpxViewer::ResetCamera()
 
     m_Impl->Distance = m_Impl->SceneRadius / halfTan * m_Impl->Options.FitMargin;
 }
+}  // namespace BpxNsVisual
+

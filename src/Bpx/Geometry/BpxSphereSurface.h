@@ -25,6 +25,10 @@
 #define BPX_GEOMETRY_SPHERESURFACE_H_INCLUDED
 
 #include "BpxSurface3d.h"
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 class BpxSphereSurface final : public BpxSurface3d
 {
@@ -90,4 +94,5 @@ private:
     double m_Radius = 0.0; ///< 半径
 };
 
+}  // namespace BpxNsGeometry
 #endif  // BPX_GEOMETRY_SPHERESURFACE_H_INCLUDED

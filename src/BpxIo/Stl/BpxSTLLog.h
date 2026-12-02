@@ -9,6 +9,10 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 enum class BpxSTLLogLevel
 {
@@ -49,4 +53,5 @@ private:
     std::vector<BpxSTLLogEntry> m_Entries;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_STL_LOG_H_INCLUDED

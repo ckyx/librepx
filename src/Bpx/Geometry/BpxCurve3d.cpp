@@ -9,9 +9,15 @@
 #include "BpxCurve3d.h"
 
 #include <type_traits>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 static_assert(std::is_abstract<BpxCurve3d>::value,
               "BpxCurve3d 必须保持抽象：曲线只能由派生类（如 BpxLine3d）实现");
 
 static_assert(std::has_virtual_destructor<BpxCurve3d>::value,
               "BpxCurve3d 必须具备虚析构：通过基类指针 delete 派生对象时必须安全");
+}  // namespace BpxNsGeometry
+

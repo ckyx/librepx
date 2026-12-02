@@ -3,7 +3,7 @@
 - 类型化句柄 `src/Bpx/Shape/BpxWire.h`
 - 数据实体 `src/Bpx/Topology/BpxTpWire.h` / `.cpp`
 - 所属库 `bpx`
-- 测试 `Tests/test_BpxWire.cpp`、`Tests/test_BpxMakers.cpp`、`Tests/test_BpxShape.cpp`
+- 测试 `Tests/test_BpxWire.cpp`、`Tests/test_BpxShape.cpp`（构造走 `BpxTpStorage::CreateWire`）
 
 ## 职责
 
@@ -66,16 +66,16 @@ CoEdge 倒序并逐段翻转。
 
 ## 创建方式
 
-- 点列：`BpxWireMaker(points, closed)`：自建顶点/边/共边；`closed = true` 时补一条
+- 点列：`BpxTpStorage::CreateWire(points, closed)`：自建顶点/边/共边；`closed = true` 时补一条
   回到首点的边。
-- 边序列：`BpxWireMaker(edges, closed)`：校验每个元素都是 `Edge`，按首尾相接顺序
+- 边序列：`BpxTpStorage::CreateWire(edges, closed)`：校验每个元素都是 `Edge`，按首尾相接顺序
   建 CoEdge，方向按连通性自动推断；`closed = true` 时要求最终线框闭合。
 - 内部：`BpxTpStorage::CreateWire()` + `AddCoEdge(wire, coEdge)`。
 
 ## 用法
 
 ```cpp
-BpxWireMaker maker(
+BpxTpStorage::CreateWire maker(
     {BpxPoint3d(0.0, 0.0, 0.0),
      BpxPoint3d(10.0, 0.0, 0.0),
      BpxPoint3d(10.0, 10.0, 0.0),
@@ -95,6 +95,6 @@ if (result.IsOk())
 BREP 链：
 
 ```cpp
-BpxWireMaker maker({edge01.Shape(), edge12.Shape(),
+BpxTpStorage::CreateWire maker({edge01.Shape(), edge12.Shape(),
                     edge23.Shape(), edge30.Shape()}, true);
 ```

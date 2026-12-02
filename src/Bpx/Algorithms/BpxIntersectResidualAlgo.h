@@ -23,6 +23,10 @@
 #include "BpxTolerance.h"
 
 #include <limits>
+#include "BpxNs.h"
+
+namespace BpxNsAlgorithms
+{
 
 /**
  * @brief 单点的双面残差报告
@@ -60,17 +64,26 @@ struct BpxIntersectResidual
 };
 
 /**
- * @brief 计算一个点相对两张曲面的残差
- * @param first  曲面 A
- * @param second 曲面 B
- * @param point  待校验点
- * @param tolerance 投影迭代的线性收敛判据
- * @return 残差报告；任一曲面反算失败时 `Valid == false`
+ * @brief 求交结果残差校验算法（类名 = 文件名）
+ * @details 唯一入口 `Evaluate`；数据载体是文件内的 `BpxIntersectResidual`。
  */
-BpxIntersectResidual BpxIntersectResidualAlgo(
-    const BpxSurface3d& first,
-    const BpxSurface3d& second,
-    const BpxPoint3d& point,
-    const BpxTolerance& tolerance = BpxDefaultTolerance());
+class BpxIntersectResidualAlgo final
+{
+public:
+    /**
+     * @brief 计算一个点相对两张曲面的残差
+     * @param first  曲面 A
+     * @param second 曲面 B
+     * @param point  待校验点
+     * @param tolerance 投影迭代的线性收敛判据
+     * @return 残差报告；任一曲面反算失败时 `Valid == false`
+     */
+    static BpxIntersectResidual Evaluate(
+        const BpxSurface3d& first,
+        const BpxSurface3d& second,
+        const BpxPoint3d& point,
+        const BpxTolerance& tolerance = BpxDefaultTolerance());
+};
 
+}  // namespace BpxNsAlgorithms
 #endif  // BPX_ALGORITHMS_INTERSECTRESIDUALALGO_H_INCLUDED

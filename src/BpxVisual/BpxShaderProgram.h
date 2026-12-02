@@ -21,6 +21,10 @@
 
 #include <string>
 #include <unordered_map>
+#include "BpxNs.h"
+
+namespace BpxNsVisual
+{
 
 class BpxShaderProgram final
 {
@@ -32,7 +36,7 @@ public:
      * @param fragmentSource 片元着色器源码
      * @throw std::runtime_error 编译或链接失败，消息内含驱动返回的日志
      */
-    BpxShaderProgram(const bpxgl::GlFunctions& gl,
+    BpxShaderProgram(const BpxNsVisual::GlFunctions& gl,
                      const std::string& vertexSource,
                      const std::string& fragmentSource);
 
@@ -47,10 +51,10 @@ public:
     void Use() const;
 
     /// 底层 program 句柄，仅在需要直接调用 GL 时使用
-    bpxgl::GlUint Id() const noexcept;
+    BpxNsVisual::GlUint Id() const noexcept;
 
     /// 查询 uniform 位置，结果按名称缓存，找不到返回 -1
-    bpxgl::GlInt UniformLocation(const std::string& name) const;
+    BpxNsVisual::GlInt UniformLocation(const std::string& name) const;
 
     /// 设置 4x4 矩阵 uniform
     void SetMatrix4(const std::string& name, const BpxMat4& value) const;
@@ -62,9 +66,10 @@ public:
     void SetFloat(const std::string& name, float value) const;
 
 private:
-    const bpxgl::GlFunctions* m_Gl;
-    bpxgl::GlUint m_Program;
-    mutable std::unordered_map<std::string, bpxgl::GlInt> m_Uniforms;
+    const BpxNsVisual::GlFunctions* m_Gl;
+    BpxNsVisual::GlUint m_Program;
+    mutable std::unordered_map<std::string, BpxNsVisual::GlInt> m_Uniforms;
 };
 
+}  // namespace BpxNsVisual
 #endif // BPX_GLVIEWER_SHADERPROGRAM_H_INCLUDED

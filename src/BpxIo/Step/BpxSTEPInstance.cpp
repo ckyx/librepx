@@ -1,4 +1,8 @@
 #include "BpxSTEPInstance.h"
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 BpxSTEPInstance::BpxSTEPInstance(const BpxSTEPContext& context, BpxId id)
     : m_Context(&context)
@@ -37,3 +41,5 @@ const BpxSTEPValue* BpxSTEPInstance::Component(const std::string& type) const no
 {
     return m_Entity != nullptr ? m_Entity->Component(type) : nullptr;
 }
+}  // namespace BpxNsIo
+

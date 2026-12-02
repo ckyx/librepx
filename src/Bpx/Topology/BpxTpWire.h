@@ -8,6 +8,10 @@
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
+#include "BpxNs.h"
+
+namespace BpxNsTopology
+{
 
 /** @brief 线框的拓扑标识类型（BpxId 的别名，保留旧名以兼容既有调用） */
 using WireId = BpxId;
@@ -64,4 +68,5 @@ private:
     std::vector<BpxHandle<BpxTpCoEdge>> m_CoEdges;
 };
 
+}  // namespace BpxNsTopology
 #endif // BPX_TOPOLOGY_WIRE_H_INCLUDED

@@ -8,6 +8,10 @@
 
 #include <cstddef>
 #include <string>
+#include "BpxNs.h"
+
+namespace BpxNsIo
+{
 
 struct BpxBPXWriterOptions
 {
@@ -36,4 +40,5 @@ struct BpxBPXReaderOptions
     std::size_t MaxRecordCount = 10000000;
 };
 
+}  // namespace BpxNsIo
 #endif // BPX_IO_BPX_OPTIONS_H_INCLUDED

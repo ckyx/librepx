@@ -6,6 +6,10 @@
 
 #include <cmath>
 #include <stdexcept>
+#include "BpxNs.h"
+
+namespace BpxNsGeometry
+{
 
 BpxLine3d::BpxLine3d(const BpxPoint3d& origin, const BpxVector3d& direction) :
     m_Origin(origin), m_Direction(direction)
@@ -47,3 +51,5 @@ const BpxVector3d& BpxLine3d::Direction() const noexcept
 {
     return m_Direction;
 }
+}  // namespace BpxNsGeometry
+
