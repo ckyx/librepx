@@ -32,6 +32,8 @@ using namespace BpxNsModeling;
 using namespace BpxNsAlgorithms;
 using namespace BpxNsIo;
 using namespace BpxNsVisual;
+
+
 #include "BpxSTEPReader.h"
 #include "BpxResult.h"
 #include "BpxShape.h"
@@ -305,6 +307,7 @@ int main(int argc, char** argv)
 
         BpxVShape visual(shape, options.segments, options.deflection);
         BpxVProperty vP;
+        
         vP.SetFaceColor({0.8,0.8,0.8});
         vP.SetLineColor({0,0,0});
         vP.SetMeshLineColor({0,0,0});
