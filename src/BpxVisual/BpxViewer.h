@@ -49,6 +49,11 @@ struct BpxViewerOptions
     float FitMargin       = 1.35f;                                ///< 自动取景留白系数，值越大视野越宽
     BpxVec3f LightDirection = BpxVec3f(0.35f, 0.78f, 0.52f);      ///< 平行光方向（世界空间，内部归一化）
     float AmbientStrength = 0.35f;                                ///< 环境光占比，0 表示纯方向光
+
+    /// 是否启用逐顶点法向平滑（Phong 着色）；形状烘焙时读取，运行中切换需重建形状
+    bool SmoothShading = true;
+    /// 折边阈值（度）：相邻面法向夹角超过该值视为硬棱，不跨棱平均；仅平滑开启时生效
+    float CreaseAngleDegrees = 30.0f;
 };
 
 class BpxViewer final
@@ -92,6 +97,18 @@ public:
 
     /// 当前相机状态，用于外部读取视角或做离线取景计算
     const BpxOrbitCamera& Camera() const;
+
+    /// 是否启用逐顶点法向平滑（形状烘焙时定型，运行中切换需重建形状）
+    bool SmoothShading() const;
+
+    /// 折边阈值（度）：超过该夹角的相邻面不跨棱平均法向
+    float CreaseAngleDegrees() const;
+
+    /// 设置逐顶点法向平滑开关；仅影响之后新烘焙的形状
+    void SetSmoothShading(bool value);
+
+    /// 设置折边阈值（度）；仅影响之后新烘焙的形状
+    void SetCreaseAngleDegrees(float degrees);
 
     /**
      * @brief 注册鼠标移动回调，无论是否按住左键都会触发

@@ -719,4 +719,3 @@ BpxMesh MergeFaceMeshesWelded(const std::vector<const BpxMesh*>& faces,
     return merged;
 }
 }  // namespace BpxNsMesh
-

@@ -700,12 +700,21 @@ float BpxVShape::Radius() const noexcept
     return length > 0.0f ? length : 1.0f;
 }
 
-BpxVShape::BpxVShape(const BpxTpShape* shape, int segmentsPerEdge, double linearDeflection)
+BpxVShape::BpxVShape(const BpxTpShape* shape,
+                     int segmentsPerEdge,
+                     double linearDeflection,
+                     bool smoothShading,
+                     double creaseAngleDegrees)
 {
-    Rebuild(shape, segmentsPerEdge, linearDeflection);
+    Rebuild(shape, segmentsPerEdge, linearDeflection,
+            smoothShading, creaseAngleDegrees);
 }
 
-void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double linearDeflection)
+void BpxVShape::Rebuild(const BpxTpShape* shape,
+                        int segmentsPerEdge,
+                        double linearDeflection,
+                        bool smoothShading,
+                        double creaseAngleDegrees)
 {
     if (segmentsPerEdge < 1)
     {
@@ -716,6 +725,11 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
     {
         throw std::invalid_argument("BpxVShape: linearDeflection must be a finite positive value");
     }
+
+    m_SmoothShading = smoothShading;
+    const double degrees = std::isfinite(creaseAngleDegrees) && creaseAngleDegrees > 0.0
+                               ? creaseAngleDegrees : 30.0;
+    m_CreaseAngleRad = degrees * std::acos(-1.0) / 180.0;
 
     Clear();
 
@@ -804,7 +818,9 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             AppendFacePoints(m_PointPositions, bounds, *face);
             AppendFaceLines(m_LinePositions, *face, faceMesh, segmentsPerEdge);
 
-            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh(),
+                                           m_SmoothShading,
+                                           m_CreaseAngleRad);
         }
 
         break;
@@ -819,7 +835,9 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             CollectShellVisual(*shell, tessellator, linearDeflection,
                                m_LinePositions, m_PointPositions, bounds);
 
-            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh(),
+                                           m_SmoothShading,
+                                           m_CreaseAngleRad);
         }
 
         break;
@@ -836,7 +854,9 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
             CollectShellVisual(shell, tessellator, linearDeflection,
                                m_LinePositions, m_PointPositions, bounds);
 
-            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh());
+            m_Mesh = BpxMeshToGl::Convert(tessellator.MergedMesh(),
+                                           m_SmoothShading,
+                                           m_CreaseAngleRad);
         }
 
         break;
@@ -901,17 +921,28 @@ void BpxVShape::Rebuild(const BpxTpShape* shape, int segmentsPerEdge, double lin
 }
 
 BpxVShape::BpxVShape(const BpxShape& shape,
-                               int segmentsPerEdge,
-                               double linearDeflection)
+                     int segmentsPerEdge,
+                     double linearDeflection,
+                     bool smoothShading,
+                     double creaseAngleDegrees)
 {
-    Rebuild(shape, segmentsPerEdge, linearDeflection);
+    Rebuild(shape, segmentsPerEdge, linearDeflection,
+            smoothShading, creaseAngleDegrees);
 }
 
 void BpxVShape::Rebuild(const BpxShape& shape,
-                             int segmentsPerEdge,
-                             double linearDeflection)
+                        int segmentsPerEdge,
+                        double linearDeflection,
+                        bool smoothShading,
+                        double creaseAngleDegrees)
 {
-    Rebuild(shape.Get(), segmentsPerEdge, linearDeflection);
+    Rebuild(shape.Get(), segmentsPerEdge, linearDeflection,
+            smoothShading, creaseAngleDegrees);
+}
+
+double BpxVShape::CreaseAngleDegrees() const noexcept
+{
+    return m_CreaseAngleRad * 180.0 / std::acos(-1.0);
 }
 }  // namespace BpxNsVisual
 
