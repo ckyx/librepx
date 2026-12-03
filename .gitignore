@@ -44,9 +44,9 @@
 cmake-build-*/
 
 # Binary output
-bin/
+[Bb]in/
 _out/
-out/
+[Oo]ut/
 
 # Image
 *.png
@@ -55,6 +55,7 @@ out/
 *.bmp
 
 *.txt
+!CMakeLists.txt
 *.log
 
 # CMake generated files
@@ -80,3 +81,74 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# CAD Model
+# CAD Model
+*.stp
+*.STP
+*.step
+*.STEP
+
+*.igs
+*.IGS
+*.iges
+*.IGES
+
+*.x_t
+*.X_T
+*.x_b
+*.X_B
+
+*.sat
+*.SAT
+*.sab
+*.SAB
+
+*.3dm
+*.3DM
+
+*.stl
+*.STL
+
+*.obj
+*.OBJ
+
+*.3mf
+*.3MF
+
+*.jt
+*.JT
+
+*.fbx
+*.FBX
+
+*.dae
+*.DAE
+
+*.wrl
+*.WRL
+
+*.sldprt
+*.SLDPRT
+*.sldasm
+*.SLDASM
+*.ipt
+*.IPT
+*.iam
+*.IAM
+*.CATPart
+*.CATProduct
+*.prt
+*.PRT
+*.asm
+*.ASM
+*.par
+*.PAR
+*.psm
+*.PSM
+*.skp
+*.SKP
+
+# BPX Model
+*.BPX
+*.bpx
