@@ -729,29 +729,69 @@ bool BpxRuledMesher::BuildRuledStrip(const BpxTpFace& face,
 
     bool closed = false;
 
-    if (periodic && period > 0.0 && rows.size() >= 3)
+    if (periodic && period > 0.0 && rows.size() >= 2)
     {
-        const double gap = rows.back().parameter - rows.front().parameter;
         const double weld =
             std::max(BpxNsMeshDetail::kFaceMeshPointWeld, lengthEps * 10.0);
 
-        if (std::abs(gap - period) <=
-            std::max(lengthEps * 10.0, period * 1e-6))
-        {
-            const BpxPoint3d& first1 =
-                data.Mesh.Nodes()[rows.front().first].Point();
-            const BpxPoint3d& first2 =
-                data.Mesh.Nodes()[rows.back().first].Point();
-            const BpxPoint3d& second1 =
-                data.Mesh.Nodes()[rows.front().second].Point();
-            const BpxPoint3d& second2 =
-                data.Mesh.Nodes()[rows.back().second].Point();
+        // 首尾若是同一个接缝站（环采样把重合端点保留成了重复行），先去掉这一行。
+        const BpxPoint3d& first1 =
+            data.Mesh.Nodes()[rows.front().first].Point();
+        const BpxPoint3d& second1 =
+            data.Mesh.Nodes()[rows.front().second].Point();
+        const BpxPoint3d& first2 =
+            data.Mesh.Nodes()[rows.back().first].Point();
+        const BpxPoint3d& second2 =
+            data.Mesh.Nodes()[rows.back().second].Point();
 
-            if (m_Math.Distance2(first1, first2) <= weld &&
-                m_Math.Distance2(second1, second2) <= weld)
+        const bool seamDuplicate =
+            m_Math.Distance2(first1, first2) <= weld &&
+            m_Math.Distance2(second1, second2) <= weld;
+
+        if (seamDuplicate)
+            rows.pop_back();
+
+        // 整圈判定：首尾之间按周期绕回的那段弧隙要和相邻站距同量级，才把末行绕
+        // 回首行补成一圈；扇区两条直边之间的弧隙很大，不能绕回。环采样阶段已经
+        // 把接缝重合端点焊掉，rows 首尾不再是 u≈period 的重复站，所以不能再用
+        // “gap≈period”判断整圈。
+        if (rows.size() >= 2)
+        {
+            double stepSum = 0.0;
+            double stepMax = 0.0;
+
+            for (std::size_t i = 1; i < rows.size(); ++i)
             {
-                rows.pop_back();
+                double step = rows[i].parameter - rows[i - 1].parameter;
+                if (step < 0.0)
+                    step += period;
+
+                stepSum += step;
+                stepMax = std::max(stepMax, step);
+            }
+
+            const double meanStep =
+                stepSum / static_cast<double>(rows.size() - 1);
+            const double stepRef = std::max(meanStep, 0.5 * stepMax);
+
+            double wrapGap =
+                period - (rows.back().parameter - rows.front().parameter);
+            if (wrapGap < 0.0)
+                wrapGap += period;
+
+            const double wrapTol = std::max(
+                std::max(lengthEps * 10.0, period * 1e-6), 1.5 * stepRef);
+
+            if (wrapGap <= wrapTol)
+            {
                 closed = true;
+            }
+            else if (std::getenv("BPX_MESH_TRACE") != nullptr)
+            {
+                std::fprintf(stderr,
+                             "[strip] sector skip wrapGap=%.4f meanStep=%.4f "
+                             "period=%.4f rows=%zu\n",
+                             wrapGap, meanStep, period, rows.size());
             }
         }
     }
