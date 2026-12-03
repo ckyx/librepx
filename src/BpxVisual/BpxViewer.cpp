@@ -556,6 +556,27 @@ const BpxOrbitCamera& BpxViewer::Camera() const
     return m_Impl->Camera;
 }
 
+bool BpxViewer::SmoothShading() const
+{
+    return m_Impl->Options.SmoothShading;
+}
+
+float BpxViewer::CreaseAngleDegrees() const
+{
+    return m_Impl->Options.CreaseAngleDegrees;
+}
+
+void BpxViewer::SetSmoothShading(bool value)
+{
+    m_Impl->Options.SmoothShading = value;
+}
+
+void BpxViewer::SetCreaseAngleDegrees(float degrees)
+{
+    m_Impl->Options.CreaseAngleDegrees =
+        std::max(0.0f, std::min(180.0f, degrees));
+}
+
 void BpxViewer::ZoomAtCursor(float factor)
 {
     // 光标位置换算成设备坐标：窗口逻辑尺寸与帧缓冲尺寸在高分屏下不同，

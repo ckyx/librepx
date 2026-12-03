@@ -40,8 +40,8 @@ class BpxIncrementalMesh final
 public:
     explicit BpxIncrementalMesh(
         double linearDeflection = 0.1,
-    double angularDeflection = 0.5,
-        std::size_t segmentsPerEdge = 16
+        double angularDeflection = 0.5,
+        std::size_t segmentsPerEdge = 24
     );
 
     void SetLinearDeflection(double value);
@@ -167,6 +167,13 @@ BpxMesh MergeFaceMeshes(const std::vector<const BpxMesh*>& faces);
  */
 BpxMesh MergeFaceMeshesWelded(const std::vector<const BpxMesh*>& faces,
                               double snap);
+
+/**
+ * @brief 逐顶点法向平滑（Phong 着色用）
+ *
+ * @note  已迁出为独立算法类 BpxSmoothNormals（BpxSmoothNormals.h），
+ *        平滑只依赖 BpxMesh 的角法向，与增量网格化流程无关。
+ */
 
 }  // namespace BpxNsMesh
 #endif // BPX_MESH_INCREMENTALMESH_H_INCLUDED

@@ -15,6 +15,7 @@
 
 #include "BpxGlMesh.h"
 #include "BpxMat4.h"
+#include "BpxMeshToGl.h"
 #include "BpxVProperty.h"
 
 /**
@@ -77,12 +78,16 @@ public:
      */
     explicit BpxVShape(const BpxTpShape* shape,
                        int segmentsPerEdge = 16,
-                       double linearDeflection = 0.1);
+                       double linearDeflection = 0.1,
+                       bool smoothShading = true,
+                       double creaseAngleDegrees = 30.0);
 
     /// OCC 风格：直接消费 BpxShape 值句柄
     explicit BpxVShape(const BpxShape& shape,
                        int segmentsPerEdge = 16,
-                       double linearDeflection = 0.1);
+                       double linearDeflection = 0.1,
+                       bool smoothShading = true,
+                       double creaseAngleDegrees = 30.0);
 
     /**
      * @brief 换一个形状重新收集数据（内容被整体替换）
@@ -90,12 +95,16 @@ public:
      */
     void Rebuild(const BpxTpShape* shape,
                  int segmentsPerEdge = 16,
-                 double linearDeflection = 0.1);
+                 double linearDeflection = 0.1,
+                 bool smoothShading = true,
+                 double creaseAngleDegrees = 30.0);
 
     /// OCC 风格：直接消费 BpxShape 值句柄
     void Rebuild(const BpxShape& shape,
                  int segmentsPerEdge = 16,
-                 double linearDeflection = 0.1);
+                 double linearDeflection = 0.1,
+                 bool smoothShading = true,
+                 double creaseAngleDegrees = 30.0);
 
     /// 清空折线/端点/三角汤与包围盒，回到空场景
     void Clear() noexcept;
@@ -106,6 +115,12 @@ public:
     /// 整体替换显示属性；下一次绘帧生效，不触发几何重建
     void SetProperty(const BpxVProperty& property) noexcept { m_Property = property; }
 
+    /// 是否启用逐顶点法向平滑（烘焙时定型，切换需重建形状）
+    bool SmoothShading() const noexcept { return m_SmoothShading; }
+
+    /// 折边阈值（度）：超过该夹角的相邻面不跨棱平均法向
+    double CreaseAngleDegrees() const noexcept;
+
 private:
     BpxGlMesh m_Mesh;
     std::vector<float> m_LinePositions;
@@ -114,6 +129,8 @@ private:
     BpxVec3f m_Max = BpxVec3f(0.0f, 0.0f, 0.0f);
     bool m_HasGeometry = false;
     BpxVProperty m_Property;
+    bool m_SmoothShading = true;
+    double m_CreaseAngleRad = kDefaultCreaseAngleRad;
 };
 
 }  // namespace BpxNsVisual

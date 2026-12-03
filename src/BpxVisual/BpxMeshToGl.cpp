@@ -5,6 +5,7 @@
 #include "BpxMeshToGl.h"
 
 #include "BpxGlMesh.h"
+#include "BpxSmoothNormals.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,7 +59,19 @@ void BpxMeshToGl::AppendVertex(BpxGlMesh& mesh,
     mesh.m_Normals.push_back(normal.Z);
 }
 
-BpxGlMesh BpxMeshToGl::Convert(const BpxMesh& source)
+BpxGlMesh BpxMeshToGl::Convert(const BpxMesh& source,
+                               bool smoothShading,
+                               double creaseAngleRad)
+{
+    if (!smoothShading)
+        return ConvertPrepared(source);
+
+    BpxMesh working = source;
+    BpxNsMesh::BpxSmoothNormals().Smooth(working, creaseAngleRad);
+    return ConvertPrepared(working);
+}
+
+BpxGlMesh BpxMeshToGl::ConvertPrepared(const BpxMesh& source)
 {
     BpxGlMesh mesh;
 
