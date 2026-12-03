@@ -43,6 +43,9 @@ endif()
 target_compile_features(librepx INTERFACE cxx_std_17)
 set_target_properties(librepx PROPERTIES FOLDER "librepx")
 
+# 示例程序（BpxDemo_*.cpp，每个文件一个可执行文件）
+add_subdirectory(BpxExamples)
+
 if(LIBREPX_INSTALL)
     install(TARGETS librepx EXPORT librepxTargets)
 endif()

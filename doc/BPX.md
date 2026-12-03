@@ -14,9 +14,7 @@ doc/
 │   ├── Geometry/             点/向量、曲线、平面与高级曲面
 │   ├── Topology/             Vertex / Edge / CoEdge / Wire / Solid / Compound
 │   ├── Shape/                BpxTpStorage、BpxTpIndex
-│   ├── Modeling/             BpxMakeShape、BpxMakeExtrusion
 │   ├── Mesh/                 BpxMesh
-│   └── Algorithms/           BpxProfilePlane、BpxShapeCheckAlgo
 ├── BpxIo/                    版本入口、Step/BpxSTEPMapping
 └── BpxVisual/                GL 封装、VShape/VProperty、OrbitCamera、Viewer
 ```
@@ -41,9 +39,8 @@ src/Bpx/                                      命名空间
 ├── Geometry/      BpxPoint3d、BpxVector3d、曲线、曲面（平面 + 高级曲面）BpxNsGeometry
 ├── Topology/      BpxTpShape / BpxTpVertex / … / BpxTpCompound          BpxNsTopology
 ├── Shape/         BpxShape + 八个类型化句柄、BpxTpGraph / BpxTpStorage / BpxTpIndex  BpxNsShape
-├── Modeling/      BpxMakeShape 基类 + BpxMakeExtrusion + BpxMakeCompound  BpxNsModeling
 ├── Mesh/          BpxIncrementalMesh、各网格器、BpxBandGridMesher       BpxNsMesh
-└── Algorithms/    求交、离散化、重建（*Algo 后缀）                      BpxNsAlgorithms
+└── Algorithms/    求交、圆角、离散化、检查（*Algo 后缀）                 BpxNsAlgorithms
 src/BpxIo/      BPX / STEP / STL 读写                                  BpxNsIo
 src/BpxVisual/  BpxViewer、BpxVShape、GL 封装                       BpxNsVisual
 ```
@@ -98,16 +95,25 @@ src/BpxVisual/  BpxViewer、BpxVShape、GL 封装                       BpxNsVis
 
 ## 建模器
 
-`src/Bpx/Modeling` 只有三个类：基类 `BpxMakeShape`、拉伸 `BpxMakeExtrusion`、
-复合体 `BpxMakeCompound`。
+`src/Bpx/Modeling` 只有这几个类：基类 `BpxMakeShape`、原语 `BpxMakePrimary`、拉伸 `BpxMakeExtrusion`、旋转 `BpxMakeRevolution`、三原语 `BpxMakeCube`/`BpxMakeCylinder`/`BpxMakeSphere`、复合 `BpxMakeCompound`、圆角 `BpxMakeFillet`、倒角 `BpxMakeChamfer`。
 
 | 类 | 产物 | 构造参数 |
 | --- | --- | --- |
 | `BpxMakeExtrusion` | `BpxResult<BpxSolid>` | (profile, direction, height)、(profile, displacement) |
+| `BpxMakeCube` | `BpxResult<BpxSolid>` | (size)、(corner, size)、(corner, sx, sy, sz) |
+| `BpxMakeCylinder` | `BpxResult<BpxSolid>` | (radius, height)、(baseCenter, radius, height) |
+| `BpxMakeRevolution` | `BpxResult<BpxSolid>` | (profile, axisOrigin, axisDirection[, angle = 2π]) |
+| `BpxMakeSphere` | `BpxResult<BpxSolid>` | (radius)、(center, radius)；解析球面（单张旋转面） |
 | `BpxMakeCompound` | `BpxResult<BpxCompound>` | (shapes)（允许跨图，拥有句柄） |
+| `BpxMakeFillet` | `BpxResult<BpxCompound>` | (shape, edge, radius, tolerance) |
+| `BpxMakeChamfer` | `BpxResult<BpxCompound>` | (shape, edge, distance, tolerance) |
+| `BpxMakePrimary` | `BpxResult<BpxVertex/Edge/Wire/Face/Compound>` | 点、两点、点列、曲线、线框(+平面)、形状列表 |
 
 `BpxMakeShape` 提供 `Shape()`（`BpxShape` 副本）与泛型 `Make()`（`BpxResult<BpxShape>`），
 派生类各自内联类型化 `Make()`。
+
+装配输入不必手搓仓储：`BpxMakePrimary` 把「点 → 线框 → 面 → 复合体」收进一个自带图的对象，
+同一实例内按坐标与端点自动复用点、直线边。圆角/倒角的输入（形状 + 共享棱）通常直接由它拼出来。
 
 中间的顶点/边/线框/面/壳/体不再各写一个 Maker：直接用 `BpxTpStorage::CreateVertex` /
 `CreateEdge` / `CreateCoEdge` / `CreateWire` / `CreateFace` / `CreateShell` / `CreateSolid`
@@ -170,6 +176,7 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 | [BpxSurface3d](Bpx/Geometry/BpxSurface3d.md) | 参数曲面基类：Value / Normal / Clone / ParameterDomain |
 | [BpxPlaneSurface](Bpx/Geometry/BpxPlaneSurface.md) | 参数平面，法向恒定 |
 | [BpxLinearSweepSurface](Bpx/Geometry/BpxLinearSweepSurface.md) | 线性扫掠曲面 |
+| [BpxRotatedCurve3d](Bpx/Geometry/BpxRotatedCurve3d.md) | 绕轴旋转的曲线包装（旋转体终止角轮廓） |
 | [高级曲面](Bpx/Geometry/BpxAdvancedSurfaces.md) | Bézier / NURBS / 圆柱 / 球 / 圆环 / 旋转曲面 |
 
 ### 拓扑 `src/Bpx/Topology`
@@ -196,6 +203,13 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 | --- | --- |
 | [BpxMakeShape](Bpx/Modeling/BpxMakeShape.md) | 基类、`BpxMakeExtrusion`、`BpxMakeCompound` |
 | [BpxMakeExtrusion](Bpx/Modeling/BpxMakeExtrusion.md) | 拉伸建模器 |
+| [BpxMakeCube](Bpx/Modeling/BpxMakeCube.md) | 长方体/立方体建模器（底面四边形拉伸） |
+| [BpxMakeCylinder](Bpx/Modeling/BpxMakeCylinder.md) | 圆柱建模器（圆轮廓拉伸，轴线 +Z） |
+| [BpxMakeRevolution](Bpx/Modeling/BpxMakeRevolution.md) | 旋转建模器（整周无端盖 / 局部角两端盖） |
+| [BpxMakeSphere](Bpx/Modeling/BpxMakeSphere.md) | 球体建模器（解析球面，单张旋转面） |
+| [BpxMakeFillet](Bpx/Modeling/BpxMakeFillet.md) | 圆角建模器（平面凸棱 + 圆柱过渡面） |
+| [BpxMakeChamfer](Bpx/Modeling/BpxMakeChamfer.md) | 倒角建模器（平面凸棱 + 平面过渡面） |
+| [BpxMakePrimary](Bpx/Modeling/BpxMakePrimary.md) | 原语构造器：点、边、线框、面、复合体（MakeAs 取类型） |
 
 ### 网格 `src/Bpx/Mesh`
 
@@ -209,6 +223,9 @@ virtual void ParameterDomain(double& uMin, double& uMax,
 | --- | --- |
 | [BpxShapeCheckAlgo](Bpx/Algorithms/BpxShapeCheckAlgo.md) | 形状有效性检查 |
 | [BpxProfilePlane](Bpx/Algorithms/BpxProfilePlane.md) | 平面轮廓分析与坐标系 |
+| [BpxFilletAlgo](Bpx/Algorithms/BpxFilletAlgo.md) | 平面面凸棱等半径圆角（精确圆柱过渡面） |
+| [BpxChamferAlgo](Bpx/Algorithms/BpxChamferAlgo.md) | 平面面凸棱等距倒角（精确平面过渡面） |
+| [BpxRevolutionAlgo](Bpx/Algorithms/BpxRevolutionAlgo.md) | 旋转建模：环边/接缝/极点/端盖规则 |
 
 ### 交换 `src/BpxIo`
 
@@ -328,11 +345,11 @@ src/
 │   ├── Geometry/             点/向量、曲线、平面 + 六种高级曲面
 │   ├── Topology/             BpxTpShape 及其派生数据实体
 │   ├── Shape/                BpxShape、八个类型化句柄、BpxTpGraph/Storage/Index
-│   ├── Modeling/             BpxMakeShape、BpxMakeExtrusion、BpxMakeCompound
 │   ├── Mesh/                 BpxIncrementalMesh 与各网格器
-│   └── Algorithms/           求交、离散化、形状检查
+│   └── Algorithms/           求交、圆角/倒角、离散化、形状检查
 ├── BpxIo/                    单库 bpx.io（BPX / STEP / STL）
 ├── BpxTools/                 不产出库的宿主程序：view_Tool（人工上屏查看，不注册 CTest）
+├── BpxExamples/              用法示例：BpxDemo_<功能名>.cpp，每文件一个可执行文件
 └── BpxVisual/                单库 bpx.visual（BpxVShape、BpxVProperty、BpxOrbitCamera、BpxViewer）
 Tests/                        GoogleTest 用例（按 src 模块镜像分目录）+ Cad/ 样例 + CTest 集成
 doc/                          按 src 模块镜像分目录的详细文档 + BPX.md
@@ -345,7 +362,7 @@ bin/                          产物落地目录（已 gitignore）
 
 ## 测试基线
 
-**47 个测试源文件、449 条 gtest 用例，`build` 的 Debug 配置 100% 通过；
+**51 个测试源文件、475 条 gtest 用例，`build` 的 Debug 配置 100% 通过；
 其中 3 条 ViewerWindow GPU 用例默认跳过。**
 测试源码与 `src` 同一个模块结构（`Tests/Bpx/<模块>/`、`Tests/BpxIo/`、`Tests/BpxVisual/`），
 文件名仍是 CTest 目标名；样例件放在 `Tests/Cad/`（`LIBREPX_TEST_DATA_DIR`）。

@@ -295,14 +295,11 @@ BpxHandle<BpxCurve2d> MakeCapPCurve(
 BpxHandle<BpxTpFace> CreateSideFace(
     ExtrusionContext& context,
     const BpxTpCoEdge& source,
-    BpxOrientation orientation)
+    BpxOrientation orientation,
+    BpxHandle<BpxTpEdge> bottom,
+    BpxHandle<BpxTpEdge> top)
 {
     const BpxTpEdge& sourceEdge = source.GetEdge();
-
-    BpxHandle<BpxTpEdge> bottom =
-        GetBottomEdge(context, sourceEdge);
-    BpxHandle<BpxTpEdge> top =
-        GetTopEdge(context, sourceEdge);
 
     BpxHandle<BpxTpEdge> verticalStart =
         GetVerticalEdge(context, source.StartVertex());
@@ -406,7 +403,8 @@ LoopTopology BuildLoop(
         context.Storage.AddCoEdge(topWire, topUse);
 
         context.SideFaces.push_back(
-            CreateSideFace(context, sourceCoEdge, sideOrientation));
+            CreateSideFace(context, sourceCoEdge, sideOrientation,
+                           bottom, top));
     }
 
     return result;
@@ -449,9 +447,11 @@ BpxHandle<BpxShape> BuildExtrusion(
     BpxProfilePlane plane =
         BpxProfilePlaneAlgo::AnalyzePlanar(profile);
 
-    if (std::abs(BpxNsMath::Dot(
-            plane.Normal, displacement)) <=
-        BpxNsMath::kMinimumLength)
+    // 一次取到法向投影，既做合法性校验又用于后续朝向判定
+    const double side =
+        BpxNsMath::Dot(plane.Normal, displacement);
+
+    if (std::abs(side) <= BpxNsMath::kMinimumLength)
     {
         throw std::invalid_argument(
             "BpxExtrudeAlgo: displacement is parallel to the profile plane");
@@ -473,8 +473,6 @@ BpxHandle<BpxShape> BuildExtrusion(
     std::vector<LoopTopology> loopTopology;
     loopTopology.reserve(1 + loops.Inner.size());
 
-    const double side =
-        BpxNsMath::Dot(plane.Normal, displacement);
     const BpxOrientation outerSideOrientation =
         side >= 0.0
             ? BpxOrientation::Forward

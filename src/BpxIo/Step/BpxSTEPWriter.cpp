@@ -9,6 +9,8 @@
 #include "BpxCylinderSurface.h"
 #include "BpxLine2d.h"
 #include "BpxLine3d.h"
+#include "BpxLinearSweepSurface.h"
+#include "BpxMath.h"
 #include "BpxNurbsCurve.h"
 #include "BpxNurbsCurve2d.h"
 #include "BpxNurbsSurface.h"
@@ -17,13 +19,17 @@
 #include "BpxSTEPSchema.h"
 #include "BpxSTEPUtil.h"
 #include "BpxTorusSurface.h"
+#include "BpxRevolutionSurface.h"
 #include "BpxTpIndex.h"
+#include "BpxTranslatedCurve3d.h"
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include "BpxNs.h"
@@ -33,6 +39,22 @@ namespace BpxNsIo
 
 namespace
 {
+    /// 控制点整体平移
+    std::vector<BpxPoint3d> Translated(
+        const std::vector<BpxPoint3d>& points,
+        const BpxVector3d& offset)
+    {
+        std::vector<BpxPoint3d> result;
+        result.reserve(points.size());
+
+        for (const BpxPoint3d& point : points)
+        {
+            result.push_back(point + offset);
+        }
+
+        return result;
+    }
+
     std::vector<long long> KnotMultiplicities(const std::vector<double>& knots)
     {
         std::vector<long long> multiplicities;
@@ -139,8 +161,15 @@ private:
                          const BpxVector3d& axis,
                          const BpxVector3d& refDirection);
     BpxId WriteVertex(const BpxTpVertex& vertex);
-    BpxId WriteCurve(const BpxCurve3d& curve);
+    BpxId WriteCurve(const BpxCurve3d& curve, double first, double last);
+    BpxId WriteCurveWithOffset(const BpxCurve3d& curve,
+                               const BpxVector3d& offset,
+                               double first,
+                               double last);
     BpxId WriteSurface(const BpxSurface3d& surface);
+
+    /// 旋转曲面按生成曲线分类：球、圆柱可解析写出，其余退回平面近似
+    BpxId WriteRevolutionSurface(const BpxRevolutionSurface& revolution);
     BpxId WriteEdge(const BpxTpEdge& edge);
     BpxId WriteWire(const BpxTpWire& wire);
     BpxId WriteFace(const BpxTpFace& face);
@@ -186,7 +215,8 @@ private:
     std::unordered_map<const BpxTpFace*, BpxId> m_FaceIds;
     std::unordered_map<const BpxTpShell*, BpxId> m_ShellIds;
     std::unordered_map<const BpxTpSolid*, BpxId> m_SolidIds;
-    std::unordered_map<const BpxCurve3d*, BpxId> m_CurveIds;
+    /// 同一条曲线在两个不同参数区间对应两个 STEP 实体，键必须带区间
+    std::map<std::tuple<const BpxCurve3d*, double, double>, BpxId> m_CurveIds;
     std::unordered_map<const BpxSurface3d*, BpxId> m_SurfaceIds;
     std::unordered_map<const BpxTpShape*, BpxId> m_ShapeItemIds;
     std::unordered_map<const BpxTpEdge*, std::vector<const BpxCurve2d*>> m_EdgePCurves;
@@ -270,18 +300,52 @@ BpxId BpxSTEPWriterImpl::WriteVertex(const BpxTpVertex& vertex)
     return id;
 }
 
-BpxId BpxSTEPWriterImpl::WriteCurve(const BpxCurve3d& curve)
+BpxId BpxSTEPWriterImpl::WriteCurve(
+    const BpxCurve3d& curve,
+    double first,
+    double last)
 {
-    const auto cached = m_CurveIds.find(&curve);
+    const auto key = std::make_tuple(&curve, first, last);
+    const auto cached = m_CurveIds.find(key);
     if (cached != m_CurveIds.end())
     {
         return cached->second;
     }
 
+    BpxId id = WriteCurveWithOffset(
+        curve, BpxVector3d(), first, last);
+
+    m_CurveIds[key] = id;
+    return id;
+}
+
+/**
+ * @brief 写曲线，把平移叠加到解析几何上而不是退化成样条
+ * @details 拉伸体的顶边是 `BpxTranslatedCurve3d`，直接按基曲线平移写出
+ *          （直线平移原点、圆平移圆心、Bézier/NURBS 平移控制点）即可保持
+ *          STEP 里仍是 `LINE` / `CIRCLE` 这类解析实体；无法解析的类型才按
+ *          **边的参数区间**采样成一次 B 样条，并让样条结点与边参数一致。
+ */
+BpxId BpxSTEPWriterImpl::WriteCurveWithOffset(
+    const BpxCurve3d& curve,
+    const BpxVector3d& offset,
+    double first,
+    double last)
+{
     BpxId id = 0;
+    if (const BpxTranslatedCurve3d* translated =
+            dynamic_cast<const BpxTranslatedCurve3d*>(&curve))
+    {
+        const BpxVector3d total =
+            BpxNsMath::Add(offset, translated->Offset());
+        return WriteCurveWithOffset(
+            translated->Basis(), total, first, last);
+    }
+
     if (const BpxLine3d* line = dynamic_cast<const BpxLine3d*>(&curve))
     {
-        const BpxId pointId = WritePoint(line->Origin());
+        const BpxId pointId = WritePoint(
+            line->Origin() + offset);
         const BpxId vectorId = WriteVector(line->Direction());
         std::ostringstream body;
         body << "LINE('',#" << pointId << ",#" << vectorId << ")";
@@ -290,7 +354,9 @@ BpxId BpxSTEPWriterImpl::WriteCurve(const BpxCurve3d& curve)
     else if (const BpxCircle3d* circle = dynamic_cast<const BpxCircle3d*>(&curve))
     {
         const BpxId placementId = WritePlacement(
-            circle->Center(), circle->NormalDirection(), circle->UDirection());
+            circle->Center() + offset,
+            circle->NormalDirection(),
+            circle->UDirection());
         std::ostringstream body;
         body << "CIRCLE('',#" << placementId << ","
              << BpxNsIo::FormatReal(circle->Radius()) << ")";
@@ -298,8 +364,10 @@ BpxId BpxSTEPWriterImpl::WriteCurve(const BpxCurve3d& curve)
     }
     else if (const BpxNurbsCurve* nurbs = dynamic_cast<const BpxNurbsCurve*>(&curve))
     {
-        id = WriteBSplineCurve(nurbs->ControlPoints(), nurbs->Weights(),
-                               nurbs->Knots(), nurbs->Degree());
+        id = WriteBSplineCurve(Translated(nurbs->ControlPoints(), offset),
+                               nurbs->Weights(),
+                               nurbs->Knots(),
+                               nurbs->Degree());
     }
     else if (const BpxBezier3d* bezier = dynamic_cast<const BpxBezier3d*>(&curve))
     {
@@ -308,30 +376,44 @@ BpxId BpxSTEPWriterImpl::WriteCurve(const BpxCurve3d& curve)
         knots.insert(knots.end(), degree + 1, 0.0);
         knots.insert(knots.end(), degree + 1, 1.0);
         std::vector<double> weights(bezier->ControlPointCount(), 1.0);
-        id = WriteBSplineCurve(bezier->ControlPoints(), weights, knots, degree);
+        id = WriteBSplineCurve(Translated(bezier->ControlPoints(), offset),
+                               weights, knots, degree);
     }
     else
     {
+        // 未知曲线：在边的参数区间上采样，结点取真实参数，
+        // 这样读回时边的 [first, last] 与样条端点一致。
+        constexpr int kSamples = 32;
+        const double span = last - first;
         std::vector<BpxPoint3d> points;
-        for (int index = 0; index <= 32; ++index)
+        points.reserve(kSamples + 1);
+        std::vector<double> parameters;
+        parameters.reserve(kSamples + 1);
+
+        for (int index = 0; index <= kSamples; ++index)
         {
-            points.push_back(curve.Value(static_cast<double>(index) / 32.0));
+            const double parameter =
+                first + span * (static_cast<double>(index) / kSamples);
+            parameters.push_back(parameter);
+            points.push_back(
+                curve.Value(parameter) + offset);
         }
+
         std::vector<double> knots;
-        knots.push_back(0.0);
-        knots.push_back(0.0);
-        for (std::size_t index = 1; index + 1 < points.size(); ++index)
+        knots.push_back(parameters.front());
+        knots.push_back(parameters.front());
+        for (std::size_t index = 1; index + 1 < parameters.size(); ++index)
         {
-            knots.push_back(static_cast<double>(index));
+            knots.push_back(parameters[index]);
         }
-        knots.push_back(static_cast<double>(points.size() - 1));
-        knots.push_back(static_cast<double>(points.size() - 1));
+        knots.push_back(parameters.back());
+        knots.push_back(parameters.back());
+
         std::vector<double> weights(points.size(), 1.0);
         id = WriteBSplineCurve(points, weights, knots, 1);
         m_Log.Warning("curve type is exported as a degree-1 B-spline approximation");
     }
 
-    m_CurveIds[&curve] = id;
     return id;
 }
 
@@ -409,6 +491,10 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
              << BpxNsIo::FormatReal(torus->MinorRadius()) << ")";
         id = Add(body.str());
     }
+    else if (const BpxRevolutionSurface* revolution = dynamic_cast<const BpxRevolutionSurface*>(&surface))
+    {
+        id = WriteRevolutionSurface(*revolution);
+    }
     else if (const BpxNurbsSurface* nurbs = dynamic_cast<const BpxNurbsSurface*>(&surface))
     {
         id = WriteBSplineSurface(nurbs->ControlNet(), nurbs->Weights(),
@@ -447,6 +533,113 @@ BpxId BpxSTEPWriterImpl::WriteSurface(const BpxSurface3d& surface)
 
     m_SurfaceIds[&surface] = id;
     return id;
+}
+
+BpxId BpxSTEPWriterImpl::WriteRevolutionSurface(
+    const BpxRevolutionSurface& revolution)
+{
+    const BpxPoint3d& axisOrigin = revolution.AxisOrigin();
+    const BpxVector3d& axis = revolution.AxisDirection();
+    const BpxCurve3d& profile = revolution.Profile();
+
+    if (const BpxCircle3d* circle = dynamic_cast<const BpxCircle3d*>(&profile))
+    {
+        const BpxVector3d relative =
+            BpxVector3d(circle->Center().X() - axisOrigin.X(),
+                        circle->Center().Y() - axisOrigin.Y(),
+                        circle->Center().Z() - axisOrigin.Z());
+        const double axial = relative.X() * axis.X() + relative.Y() * axis.Y() +
+            relative.Z() * axis.Z();
+        const BpxVector3d radial =
+            BpxVector3d(relative.X() - axis.X() * axial,
+                        relative.Y() - axis.Y() * axial,
+                        relative.Z() - axis.Z() * axial);
+        const double offAxis = radial.Length();
+        const BpxVector3d circleNormal = circle->NormalDirection();
+        const double planeDot = circleNormal.X() * axis.X() +
+            circleNormal.Y() * axis.Y() + circleNormal.Z() * axis.Z();
+
+        // 圆心在轴上、圆弧平面含轴 → 球面（半径就是圆弧半径）
+        if (offAxis <= 1e-7 && std::abs(planeDot) <= 1e-7)
+        {
+            const BpxId placementId =
+                WritePlacement(circle->Center(), axis, circle->UDirection());
+            std::ostringstream body;
+            body << "SPHERICAL_SURFACE('',#" << placementId << ","
+                 << BpxNsIo::FormatReal(circle->Radius()) << ")";
+            return Add(body.str());
+        }
+
+        // 圆心不在轴上、圆弧平面含轴且圆心距轴等于半径 → 圆环面
+        if (std::abs(planeDot) <= 1e-7)
+        {
+            const BpxPoint3d foot = axisOrigin + axis * axial;
+            const double major = offAxis;
+            const double minor = circle->Radius();
+            if (std::abs(circle->Center().X() - foot.X()) +
+                    std::abs(circle->Center().Y() - foot.Y()) +
+                    std::abs(circle->Center().Z() - foot.Z()) > 1e-7)
+            {
+                const BpxId placementId =
+                    WritePlacement(foot, axis, circle->UDirection());
+                std::ostringstream body;
+                body << "TOROIDAL_SURFACE('',#" << placementId << ","
+                     << BpxNsIo::FormatReal(major) << ","
+                     << BpxNsIo::FormatReal(minor) << ")";
+                return Add(body.str());
+            }
+        }
+    }
+    else if (const BpxLine3d* line = dynamic_cast<const BpxLine3d*>(&profile))
+    {
+        const BpxVector3d direction = line->Direction();
+        const BpxPoint3d point = line->Value(0.0);
+
+        const BpxVector3d relative =
+            BpxVector3d(point.X() - axisOrigin.X(),
+                        point.Y() - axisOrigin.Y(),
+                        point.Z() - axisOrigin.Z());
+        const double axial = relative.X() * axis.X() + relative.Y() * axis.Y() +
+            relative.Z() * axis.Z();
+        const double radius = BpxVector3d(relative.X() - axis.X() * axial,
+                                          relative.Y() - axis.Y() * axial,
+                                          relative.Z() - axis.Z() * axial).Length();
+
+        const double parallel = direction.Normalized().Cross(axis).Length();
+
+        // 母线平行于轴 → 圆柱面
+        if (parallel <= 1e-7)
+        {
+            const BpxPoint3d foot = axisOrigin + axis * axial;
+            const BpxId placementId =
+                WritePlacement(foot, axis, direction.Normalized());
+            std::ostringstream body;
+            body << "CYLINDRICAL_SURFACE('',#" << placementId << ","
+                 << BpxNsIo::FormatReal(radius) << ")";
+            return Add(body.str());
+        }
+
+        // 母线垂直于轴 → 环形平面（圆盘/圆环），平面法向就是轴
+        if (parallel >= 1.0 - 1e-7)
+        {
+            const BpxPoint3d foot = axisOrigin + axis * axial;
+            const BpxId placementId =
+                WritePlacement(foot, axis, direction.Normalized());
+            std::ostringstream body;
+            body << "PLANE('',#" << placementId << ")";
+            return Add(body.str());
+        }
+    }
+
+    m_Log.Warning(
+        "revolution surface is exported as a plane approximation");
+    const BpxPoint3d p00 = revolution.Value(0.0, 0.0);
+    const BpxPoint3d p10 = revolution.Value(1.0, 0.0);
+    const BpxPoint3d p01 = revolution.Value(0.0, 1.0);
+    return WritePlane(
+        p00,
+        BpxVector3d(p10.X() - p00.X(), p10.Y() - p00.Y(), p10.Z() - p00.Z()),
+        BpxVector3d(p01.X() - p00.X(), p01.Y() - p00.Y(), p01.Z() - p00.Z()));
 }
 
 BpxId BpxSTEPWriterImpl::WriteBSplineCurve(const std::vector<BpxPoint3d>& points,
@@ -710,7 +903,8 @@ BpxId BpxSTEPWriterImpl::WriteEdge(const BpxTpEdge& edge)
     }
     const BpxId startId = WriteVertex(edge.StartVertex());
     const BpxId endId = WriteVertex(edge.EndVertex());
-    const BpxId curveId = WriteCurve(edge.Curve());
+    const BpxId curveId = WriteCurve(
+        edge.Curve(), edge.FirstParameter(), edge.LastParameter());
     BpxId geometryId = curveId;
     const auto pcurveEntry = m_EdgePCurves.find(&edge);
     if (pcurveEntry != m_EdgePCurves.end() && !pcurveEntry->second.empty())
@@ -933,6 +1127,12 @@ BpxId BpxSTEPWriterImpl::WriteShapeItem(const BpxTpShape& shape)
 
 void BpxSTEPWriterImpl::CollectFacePCurves(const BpxTpFace& face)
 {
+    // 旋转曲面没有 pcurve（本库不为其生成参数曲线），无需再扫。
+    if (dynamic_cast<const BpxRevolutionSurface*>(&face.Surface()) != nullptr)
+    {
+        return;
+    }
+
     std::vector<const BpxTpWire*> wires;
     wires.push_back(&face.OuterWire());
     for (std::size_t index = 0; index < face.InnerWireCount(); ++index)

@@ -30,6 +30,11 @@
 | `BpxLFIntersectAlgo.h/.cpp` | 线 × 面：平面/圆柱/球面闭式解，其余曲面走「包围盒截区间 + 变号二分 + 垂距校验」数值分支 |
 | `BpxFFIntersectAlgo.h/.cpp` | 面 × 面：种子追踪（横截）+ 零等值线（相切/孤立触点）+ 重合判定，结果带 `BpxIntersectKind` 分类；补片重载按显式窗口裁剪 |
 | `BpxLLIntersect2dAlgo.h/.cpp` | UV 平面线段求交：参数、交点、平行/共线分类（pcurve 与网格共用） |
+| `BpxFaceTrimAlgo.h/.cpp` | 面裁剪：平面面 + 内嵌闭合交线（圆/椭圆）切成内部片/外部片，子面沿用同一解析曲面 |
+| `BpxSSIAlgo.h/.cpp` | 曲面 × 曲面精确求交：平面×平面/圆柱/球、球×球给解析直线/圆/椭圆，其余 Unsupported（不输出折线） |
+| `BpxShapeRebuildAlgo.h/.cpp` | 形状重建：几何克隆、顶点/边池化（含反向复用）、Solid/Shell/Compound 递归，跨图装配底座 |
+| `BpxFilletAlgo.h/.cpp` | 圆角：平面面 × 平面面凸直棱的等半径圆角，两张面按平行切线裁开，过渡面是精确圆柱面（无折线近似） |
+| `BpxChamferAlgo.h/.cpp` | 倒角：同一类棱的等距斜面，过渡面是精确平面（与圆角共用 `BpxEdgeBlendDetail`） |
 
 公开入口：
 
@@ -59,6 +64,18 @@ BpxIntersectResidual BpxIntersectResidualAlgo::Evaluate(const BpxSurface3d& firs
                                                         const BpxSurface3d& second,
                                                         const BpxPoint3d& point,
                                                         const BpxTolerance& tolerance);
+
+BpxResult<BpxShape> BpxFilletAlgo::FilletEdge(const BpxTpFace& first,
+                                              const BpxTpFace& second,
+                                              const BpxTpEdge& edge,
+                                              double radius,
+                                              double linearTolerance);
+
+BpxResult<BpxShape> BpxChamferAlgo::ChamferEdge(const BpxTpFace& first,
+                                                 const BpxTpFace& second,
+                                                 const BpxTpEdge& edge,
+                                                 double distance,
+                                                 double linearTolerance);
 
 BpxSurfacePatch BpxIntersectSupportAlgo::PatchFromDomain(const BpxHandle<BpxSurface3d>& surface);
 BpxSurfacePatchBox BpxIntersectSupportAlgo::PatchBox(const BpxSurfacePatch& patch, int samplesPerDirection);

@@ -3,7 +3,7 @@
 本文件是 librepx 单元测试的说明：覆盖范围、运行方式、用例矩阵、断言约定、通过准则、
 已知缺口与维护流程。**改动被测代码后，请先读第 10 节再动手。**
 
-当前基线：**47 个测试源文件、449 条 gtest 用例，`build` 的 Debug 配置 100% 通过；
+当前基线：**60 个测试源文件、529 条 gtest 用例，`build` 的 Debug 配置 100% 通过；
 其中 3 条 ViewerWindow GPU 用例默认跳过。**
 
 ---
@@ -44,10 +44,10 @@ Tests/
 │   │                                 # Line3d / PlaneSurface / Point3d / Vector3d
 │   ├── Topology/                     # CoEdge / Edge / Solid / Vertex / Wire
 │   ├── Shape/                        # Shape / TopoIndex / TopoStorage
-│   ├── Modeling/                     # MakeCompound / MakeExtrusion
+│   ├── Modeling/                     # MakeCompound / MakeExtrusion / MakeFillet / MakeChamfer
 │   ├── Mesh/                         # IncrementalMesh(+Fallback) / Mesh* / NodeTable /
 │   │                                 # SurfaceTessellation
-│   └── Algorithms/                   # FFIntersect / Intersect* / ShapeCheck / SurfaceDerivative
+│   └── Algorithms/                   # FFIntersect / Intersect* / ShapeCheck / Fillet / Chamfer / ShapeDerivative
 ├── BpxIo/                            # BPX / STEP(+Complex / GridPlate) / STL
 ├── BpxVisual/                        # OrbitCamera / Viewer / VShape
 └── Cad/                              # STEP / STL 样例（LIBREPX_TEST_DATA_DIR 指向此处）
@@ -181,6 +181,10 @@ ctest --test-dir build -C Debug -R ViewerWindow --output-on-failure
 关键补充：
 
 - **建模器**：`test_BpxMakeExtrusion` 覆盖闭合/带孔截面拉伸、拒绝开口或非平面截面、BPX 往返；
+  `test_BpxMakeFillet` / `test_BpxMakeChamfer` 覆盖「形状 + 棱」定位、参数与几何不支持的报错；
+  `test_BpxMakePrimary` 覆盖点/边/线框/面/复合体的原语构造、同图复用点与边、类型不匹配与非法输入的状态返回；
+`test_BpxMakeCube` / `test_BpxMakeCylinder` / `test_BpxMakeSphere` 覆盖三种构造方式、面数与闭合流形、端盖位置与 pcurve、解析球面的单面/两极/接缝双 coedge、STEP 往返与非法参数；
+  `test_BpxMakeRevolution` 覆盖整周无端盖（环边闭合、侧面为旋转曲面）、局部角两端盖、`BpxRotatedCurve3d` 包装与非法参数；
   `test_BpxMakeCompound` 覆盖跨图复合、空列表与结果保活。
 - **装配链**：顶点→边→线框→面→壳→体的现场装配由 `Tests/Support/Support.h` 夹具统一提供，
   各用例复用同一套装配逻辑。
@@ -216,7 +220,7 @@ ctest --test-dir build -C Debug -R ViewerWindow --output-on-failure
 4. 静态库与动态库至少各跑一次全量用例（发布前）；
 5. 安装后的 `find_package` 消费验证可编译运行（发布前）。
 
-当前基线：**47 个测试源文件、449 条 gtest 用例，3 条窗口用例 SKIP。**
+当前基线：**60 个测试源文件、529 条 gtest 用例，3 条窗口用例 SKIP。**
 
 ---
 

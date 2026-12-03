@@ -30,6 +30,8 @@
 #include "BpxTpWire.h"
 #include "BpxVector3d.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -135,10 +137,17 @@ inline BpxTpFace& MakePlanarFace(
     BpxTpWire& outerWire = MakePolylineWire(storage, outer, true);
 
     const BpxPoint3d& origin = outer[0];
+    // 参数基必须是单位正交基：u、v 即毫米坐标
+    const BpxVector3d uDirection = Delta(origin, outer[1]).Normalized();
+    BpxVector3d vRaw = Delta(origin, outer[2]);
+    const double along =
+        vRaw.X() * uDirection.X()
+        + vRaw.Y() * uDirection.Y()
+        + vRaw.Z() * uDirection.Z();
+    vRaw = (vRaw - uDirection * along).Normalized();
+
     auto surface = BpxMakeHandle<BpxPlaneSurface>(
-        origin,
-        Delta(origin, outer[1]),
-        Delta(origin, outer[2]));
+        origin, uDirection, vRaw);
 
     BpxTpFace& face = storage.CreateFace(
         std::move(surface), outerWire, BpxOrientation::Forward);
@@ -519,6 +528,102 @@ inline BpxShape MakeCompound(std::vector<BpxShape> shapes)
     }
 
     return detail::Wrap(std::move(graph), &compound);
+}
+
+/// 两块 10×10 平面面共用一条直棱的夹具（棱从 (0,0,0) 到 (0,-10,0)）
+struct SharedEdgeCorner
+{
+    BpxHandle<BpxTpGraph> Graph;
+    BpxTpFace* First = nullptr;
+    BpxTpFace* Second = nullptr;
+    BpxTpEdge* Shared = nullptr;
+};
+
+inline SharedEdgeCorner MakeSharedEdgeCorner()
+{
+    SharedEdgeCorner corner;
+    corner.Graph = BpxMakeHandle<BpxTpGraph>();
+    BpxTpStorage& storage = corner.Graph->Storage();
+
+    const double tolerance = kLinearTolerance;
+
+    BpxTpVertex& v0 = storage.CreateVertex(BpxPoint3d(0.0, 0.0, 0.0));
+    BpxTpVertex& v1 = storage.CreateVertex(BpxPoint3d(-10.0, 0.0, 0.0));
+    BpxTpVertex& v2 = storage.CreateVertex(BpxPoint3d(-10.0, -10.0, 0.0));
+    BpxTpVertex& v3 = storage.CreateVertex(BpxPoint3d(0.0, -10.0, 0.0));
+    BpxTpVertex& v4 = storage.CreateVertex(BpxPoint3d(0.0, -10.0, -10.0));
+    BpxTpVertex& v5 = storage.CreateVertex(BpxPoint3d(0.0, 0.0, -10.0));
+
+    corner.Shared = &storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(0.0, 0.0, 0.0),
+                                 BpxVector3d(0.0, -1.0, 0.0)),
+        v0, v3, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpEdge& e1 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(0.0, 0.0, 0.0),
+                                 BpxVector3d(-1.0, 0.0, 0.0)),
+        v0, v1, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpEdge& e2 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(-10.0, 0.0, 0.0),
+                                 BpxVector3d(0.0, -1.0, 0.0)),
+        v1, v2, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpEdge& e3 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(-10.0, -10.0, 0.0),
+                                 BpxVector3d(1.0, 0.0, 0.0)),
+        v2, v3, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpWire& wireA = storage.CreateWire();
+    wireA.AddCoEdge(storage.CreateCoEdge(e1, BpxOrientation::Forward));
+    wireA.AddCoEdge(storage.CreateCoEdge(e2, BpxOrientation::Forward));
+    wireA.AddCoEdge(storage.CreateCoEdge(e3, BpxOrientation::Forward));
+    wireA.AddCoEdge(storage.CreateCoEdge(
+        *corner.Shared, BpxOrientation::Reversed));
+
+    corner.First = &storage.CreateFace(
+        BpxMakeHandle<BpxPlaneSurface>(BpxPoint3d(0.0, 0.0, 0.0),
+                                       BpxVector3d(-1.0, 0.0, 0.0),
+                                       BpxVector3d(0.0, -1.0, 0.0)),
+        wireA, BpxOrientation::Forward);
+
+    BpxTpEdge& e4 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(0.0, -10.0, 0.0),
+                                 BpxVector3d(0.0, 0.0, -1.0)),
+        v3, v4, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpEdge& e5 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(0.0, -10.0, -10.0),
+                                 BpxVector3d(0.0, 1.0, 0.0)),
+        v4, v5, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpEdge& e6 = storage.CreateEdge(
+        BpxMakeHandle<BpxLine3d>(BpxPoint3d(0.0, 0.0, -10.0),
+                                 BpxVector3d(0.0, 0.0, 1.0)),
+        v5, v0, 0.0, 10.0, BpxOrientation::Forward, tolerance);
+
+    BpxTpWire& wireB = storage.CreateWire();
+    wireB.AddCoEdge(storage.CreateCoEdge(
+        *corner.Shared, BpxOrientation::Forward));
+    wireB.AddCoEdge(storage.CreateCoEdge(e4, BpxOrientation::Forward));
+    wireB.AddCoEdge(storage.CreateCoEdge(e5, BpxOrientation::Forward));
+    wireB.AddCoEdge(storage.CreateCoEdge(e6, BpxOrientation::Forward));
+
+    corner.Second = &storage.CreateFace(
+        BpxMakeHandle<BpxPlaneSurface>(BpxPoint3d(0.0, 0.0, 0.0),
+                                       BpxVector3d(0.0, -1.0, 0.0),
+                                       BpxVector3d(0.0, 0.0, -1.0)),
+        wireB, BpxOrientation::Forward);
+
+    return corner;
+}
+
+/// 先重建索引再判定闭合流形（BpxTpIndex 只在同一壳上 Rebuild 过才有结论）
+inline bool IsClosedManifold(const BpxShape& shape, const BpxTpShell& shell)
+{
+    BpxTpIndex& index = shape.Rep()->Index();
+    index.Rebuild(shell);
+    return index.IsClosedManifoldShell(shell);
 }
 
 }  // namespace TestSupport
